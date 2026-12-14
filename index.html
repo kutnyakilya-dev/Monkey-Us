@@ -3295,7 +3295,17 @@
                 starvePanel.classList.remove('visible');
             }
 
-            if (action.type === 'poop') {
+            if (action.type === 'banana' && action.target) {
+                respawnBananaOffscreen(action.target);
+                grantPlayerXp(5, 'банан');
+            } else if (action.type === 'bug' && action.target) {
+                respawnBugOffscreen(action.target);
+                grantPlayerXp(5, 'жук');
+            } else if (action.type === 'berry' && action.target) {
+                action.target.berries = Math.max(0, action.target.berries - 1);
+                respawnSingleBerryOffscreen();
+                grantPlayerXp(3, 'ягода');
+            } else if (action.type === 'poop') {
                 const idx = poopPiles.indexOf(action.target);
                 if (idx !== -1) {
                     poopPiles.splice(idx, 1);
