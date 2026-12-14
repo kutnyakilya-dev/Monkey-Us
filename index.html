@@ -1018,6 +1018,60 @@
             if (upgXpVal) upgXpVal.textContent = `+8% (${(playerProgress.upgrades.xpGain || 0) * 8}%)`;
         }
 
+        function grantPlayerXp(baseAmount, sourceLabel = '') {
+            if (!monkey || monkey.hp <= 0 || !Number.isFinite(baseAmount) || baseAmount <= 0) return;
+            const gained = getScaledSourceXp(baseAmount);
+            if (gained <= 0) return;
+
+            playerProgress.xp = Math.round((playerProgress.xp + gained) * 10) / 10;
+            if (monkey && monkey.hp > 0) {
+                const labelSuffix = sourceLabel ? ` (${sourceLabel})` : '';
+                spawnFloatingText(monkey.x, monkey.y - 42, `+${gained} EXP${labelSuffix}`, '#4fc3f7', 14);
+            }
+
+            while (playerProgress.xp >= playerProgress.xpToNext) {
+                playerProgress.xp = Math.round((playerProgress.xp - playerProgress.xpToNext) * 10) / 10;
+                playerProgress.level += 1;
+                playerProgress.xpToNext = Math.round(playerProgress.xpToNext * 1.05 * 10) / 10;
+                playerProgress.pendingUpgrades += 1;
+                spawnFloatingText(monkey.x, monkey.y - 58, `⬆️ УРОВЕНЬ ${playerProgress.level}!`, '#81d4fa', 18);
+            }
+
+            updateXpHud();
+            openUpgradeModalIfNeeded();
+            saveGameToLocalStorage();
+        }
+
+        function applyPlayerUpgrade(statKey) {
+            if (playerProgress.pendingUpgrades <= 0) return;
+            if (!(statKey in playerProgress.upgrades)) return;
+
+            playerProgress.upgrades[statKey] += 1;
+            playerProgress.pendingUpgrades = Math.max(0, playerProgress.pendingUpgrades - 1);
+
+            if (monkey && monkey.hp > 0) {
+                const prevMaxHp = monkey.maxHp;
+                const nextMaxHp = getPlayerMaxHp();
+                monkey.maxHp = nextMaxHp;
+                if (nextMaxHp > prevMaxHp) {
+                    monkey.hp = Math.min(nextMaxHp, Math.round((monkey.hp + (nextMaxHp - prevMaxHp)) * 10) / 10);
+                } else {
+                    monkey.hp = Math.min(nextMaxHp, monkey.hp);
+                }
+            }
+
+            refreshUpgradeModalLabels();
+            updateXpHud();
+            openUpgradeModalIfNeeded();
+            saveGameToLocalStorage();
+        }
+
+        if (upgHpBtn) upgHpBtn.addEventListener('click', () => applyPlayerUpgrade('hp'));
+        if (upgDamageBtn) upgDamageBtn.addEventListener('click', () => applyPlayerUpgrade('damage'));
+        if (upgRegenBtn) upgRegenBtn.addEventListener('click', () => applyPlayerUpgrade('regen'));
+        if (upgFoodBtn) upgFoodBtn.addEventListener('click', () => applyPlayerUpgrade('foodCost'));
+        if (upgXpBtn) upgXpBtn.addEventListener('click', () => applyPlayerUpgrade('xpGain'));
+
         function openUpgradeModalIfNeeded() {
             if (!upgradeModal) return;
             if (playerProgress.pendingUpgrades > 0) {
@@ -2037,6 +2091,7 @@
                         toiletJoeState.allowNearbyMonkeys = true;
                         toiletJoeState.maxChildrenLimit = 2;
                         toiletJoeState.noFightingAllowed = true;
+                        // Запрет на бананы остаётся в силе: за них Джо наказывает
                         toiletJoeState.ruleViolated = false;
                         toiletJoeState.pendingPunishment = false;
                         makeJoeGroupLeave('leaving');
