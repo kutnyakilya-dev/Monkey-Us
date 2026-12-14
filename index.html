@@ -1438,15 +1438,19 @@
                         attackCooldown: 0,
                         hurtTimer: 0,
                         scale: Number(ally.scale) || 0.65,
-                        isAdult: ally.isAdult !== false,
-                        growthTimer: Number(ally.growthTimer) || 0,
-                        name: typeof ally.name === 'string' && ally.name.trim() ? ally.name : 'Малыш',
-                        parentRef: null,
-                        poopTimer: Number(ally.poopTimer) || randomRange(16, 32),
-                        forageCooldown: Number(ally.forageCooldown) || randomRange(6, 14),
-                        targetFood: null
-                    }));
-                }
+                    isAdult: ally.isAdult !== false,
+                    growthTimer: Number(ally.growthTimer) || 0,
+                    name: typeof ally.name === 'string' && ally.name.trim() ? ally.name : 'Малыш',
+                    parentRef: null,
+                    food: Math.max(0, Math.min(100, Number(ally.food ?? 100))),
+                    maxFood: 100,
+                    hungerTimer: Number(ally.hungerTimer) || 0,
+                    regenTimer: Number(ally.regenTimer) || 0,
+                    poopTimer: Number(ally.poopTimer) || randomRange(16, 32),
+                    forageCooldown: Number(ally.forageCooldown) || randomRange(4, 10),
+                    targetFood: null
+                }));
+            }
 
                 if (data.toiletJoeState) {
                     const tj = data.toiletJoeState;
@@ -1926,6 +1930,11 @@
             const dayProgressInCycle = (dayNightElapsed % DAY_NIGHT_CYCLE) / DAY_NIGHT_CYCLE;
             const isNoonOrLater = dayProgressInCycle >= 0.42;
 
+            // Начиная с 3-го дня запрет на нахождение рядом с обезьянами снят
+            if (currentDay >= 3) {
+                toiletJoeState.allowNearbyMonkeys = true;
+            }
+
             // 1 день в обед приходит туалетный Джо
             if (!toiletJoeState.spawnedOnDay1 && currentDay >= 1 && isNoonOrLater) {
                 startDayOneJoeArrival();
@@ -1954,7 +1963,7 @@
 
             // Проверка нарушения правил, когда правила активны
             if (toiletJoeState.rulesActive && !toiletJoeState.ruleViolated) {
-                if (!toiletJoeState.allowNearbyMonkeys) {
+                if (!toiletJoeState.allowNearbyMonkeys && currentDay < 3) {
                     const nearWildMonkey = wildMonkeys.some(
                         wm => wm && wm.hp > 0 && Math.hypot(wm.x - monkey.x, wm.y - monkey.y) <= 95
                     );
@@ -1970,7 +1979,7 @@
                     toiletJoeState.ruleViolated = true;
                     toiletJoeState.pendingPunishment = true;
                     toiletJoeState.punishMode = 'overchild';
-                    spawnFloatingText(monkey.x, monkey.y - 32, 'Слишком много детей!', '#ff5252', 15);
+                    spawnFloatingText(monkey.x, monkey.y - 32, 'Больше 2 детей! Лишних заберут и отляскают!', '#ff5252', 15);
                 }
             }
 
@@ -2247,10 +2256,13 @@
                 if (toiletJoeState.dialogTimer >= toiletJoeState.dialogDuration) {
                     toiletJoeState.dialogTimer = 0;
                     if (toiletJoeState.punishMode === 'overchild') {
+                        const removedCount = Math.max(0, allyMonkeys.length - 2);
                         while (allyMonkeys.length > 2) {
                             allyMonkeys.pop();
                         }
-                        spawnFloatingText(monkey.x, monkey.y - 34, 'Оставлено 2 дитя', '#ffe082', 15);
+                        if (removedCount > 0) {
+                            spawnFloatingText(monkey.x, monkey.y - 34, `Джо забрал ${removedCount} лишних!`, '#ffe082', 15);
+                        }
                     }
                     makeJoeGroupLeave('punish_leaving');
                 }
@@ -3197,6 +3209,14 @@
         function monkeyConsumeFood(m, foodItem) {
             if (!m || !foodItem || isNightTime()) return;
 
+            const foodGainMap = {
+                banana: 30,
+                bug: 30,
+                berry: 10,
+                poop: 15
+            };
+            const gainAmount = foodGainMap[foodItem.type] || 15;
+
             if (foodItem.type === 'banana') {
                 respawnBananaOffscreen(foodItem.target);
             } else if (foodItem.type === 'bug') {
@@ -3211,10 +3231,15 @@
                 }
             }
 
+            if (typeof m.food === 'number') {
+                const maxFood = m.maxFood || 100;
+                m.food = Math.min(maxFood, m.food + gainAmount);
+            }
+
             if (!isOutOfPlayerView(m.x, m.y, -10)) {
                 playEatSound(0.45, false);
                 const icon = foodItem.type === 'poop' ? '💩' : (foodItem.type === 'bug' ? '🪲' : '🍌');
-                spawnFloatingText(m.x, m.y - 22, icon, '#fff59d', 16);
+                spawnFloatingText(m.x, m.y - 22, `${icon} +${gainAmount} 🍗`, '#fff59d', 15);
             }
         }
 
@@ -3449,18 +3474,22 @@
                     growthTimer: 0,
                     name: 'Малыш',
                     parentRef: parentMonkey,
+                    food: 100,
+                    maxFood: 100,
+                    hungerTimer: 0,
+                    regenTimer: 0,
                     poopTimer: randomRange(16, 32),
-                    forageCooldown: randomRange(6, 14),
+                    forageCooldown: randomRange(4, 10),
                     targetFood: null
                 };
                 allyMonkeys.push(baby);
                 pendingBabyMonkey = baby;
 
-                if (toiletJoeState.rulesActive && allyMonkeys.length > toiletJoeState.maxChildrenLimit) {
+                if (allyMonkeys.length > 2) {
                     toiletJoeState.ruleViolated = true;
                     toiletJoeState.pendingPunishment = true;
                     toiletJoeState.punishMode = 'overchild';
-                    spawnFloatingText(monkey.x, monkey.y - 34, 'Нарушен лимит детей!', '#ff5252', 15);
+                    spawnFloatingText(monkey.x, monkey.y - 34, '3-й ребёнок! Джо заберёт и отляскает!', '#ff5252', 15);
                 }
 
                 babyNameInput.value = '';
@@ -3999,10 +4028,39 @@
                 if (ally.attackCooldown > 0) ally.attackCooldown = Math.max(0, ally.attackCooldown - dt);
                 if (ally.hurtTimer > 0) ally.hurtTimer = Math.max(0, ally.hurtTimer - dt);
 
+                if (typeof ally.food !== 'number') ally.food = 100;
+                if (!ally.maxFood) ally.maxFood = 100;
+                if (typeof ally.hungerTimer !== 'number') ally.hungerTimer = 0;
+                if (typeof ally.regenTimer !== 'number') ally.regenTimer = 0;
+
                 if (isNightTime()) {
                     ally.targetFood = null;
                     ally.isMoving = false;
                     continue;
+                }
+
+                // Постепенный расход сытости и восстановление HP как у игрока
+                if (ally.food > 0) {
+                    ally.hungerTimer += dt;
+                    if (ally.hungerTimer >= 2.0) {
+                        const steps = Math.floor(ally.hungerTimer / 2.0);
+                        ally.hungerTimer -= steps * 2.0;
+                        ally.food = Math.max(0, ally.food - steps);
+                    }
+                }
+
+                if (ally.hp < ally.maxHp && ally.food >= 5 && ally.hurtTimer <= 0) {
+                    ally.regenTimer += dt;
+                    if (ally.regenTimer >= 1.5) {
+                        ally.regenTimer -= 1.5;
+                        ally.hp = Math.min(ally.maxHp, ally.hp + 1);
+                        ally.food = Math.max(0, ally.food - 5);
+                        if (!isOutOfPlayerView(ally.x, ally.y, -10)) {
+                            spawnFloatingText(ally.x, ally.y - 24, '+1 ❤️', '#69f0ae', 13);
+                        }
+                    }
+                } else {
+                    ally.regenTimer = 0;
                 }
 
                 ally.poopTimer = (ally.poopTimer ?? randomRange(16, 32)) - dt;
@@ -4036,6 +4094,7 @@
                 }
 
                 if (targetEnemy) {
+                    ally.targetFood = null;
                     const dx = targetEnemy.x - ally.x;
                     const dy = targetEnemy.y - ally.y;
                     const dist = Math.hypot(dx, dy);
@@ -4070,33 +4129,65 @@
                             }
                         }
                     }
-                } else if (ally.targetFood) {
-                    let valid = true;
-                    let fx = ally.targetFood.x;
-                    let fy = ally.targetFood.y;
-                    if (ally.targetFood.type === 'banana') {
-                        fx = ally.targetFood.target.tree.x + ally.targetFood.target.offsetX;
-                        fy = ally.targetFood.target.tree.y + ally.targetFood.target.offsetY;
-                    } else if (ally.targetFood.type === 'bug') {
-                        fx = ally.targetFood.target.x;
-                        fy = ally.targetFood.target.y;
-                    } else if (ally.targetFood.type === 'berry') {
-                        if (ally.targetFood.target.berries <= 0) valid = false;
-                        fx = ally.targetFood.target.x;
-                        fy = ally.targetFood.target.y;
-                    } else if (ally.targetFood.type === 'poop') {
-                        if (!poopPiles.includes(ally.targetFood.target) || ally.targetFood.target.life <= 0) valid = false;
-                        fx = ally.targetFood.target.x;
-                        fy = ally.targetFood.target.y;
+                } else {
+                    // Вне боя стая активно бегает и ищет еду (особенно когда еды меньше 90)
+                    if (!ally.targetFood && ally.food < 90) {
+                        ally.forageCooldown = (ally.forageCooldown ?? randomRange(3, 8)) - dt;
+                        if (ally.forageCooldown <= 0) {
+                            ally.forageCooldown = randomRange(4, 9);
+                            ally.targetFood = findNearestFoodForMonkey(ally);
+                        }
                     }
 
-                    if (!valid) {
-                        ally.targetFood = null;
+                    if (ally.targetFood) {
+                        let valid = true;
+                        let fx = ally.targetFood.x;
+                        let fy = ally.targetFood.y;
+                        if (ally.targetFood.type === 'banana') {
+                            fx = ally.targetFood.target.tree.x + ally.targetFood.target.offsetX;
+                            fy = ally.targetFood.target.tree.y + ally.targetFood.target.offsetY;
+                        } else if (ally.targetFood.type === 'bug') {
+                            fx = ally.targetFood.target.x;
+                            fy = ally.targetFood.target.y;
+                        } else if (ally.targetFood.type === 'berry') {
+                            if (ally.targetFood.target.berries <= 0) valid = false;
+                            fx = ally.targetFood.target.x;
+                            fy = ally.targetFood.target.y;
+                        } else if (ally.targetFood.type === 'poop') {
+                            if (!poopPiles.includes(ally.targetFood.target) || ally.targetFood.target.life <= 0) valid = false;
+                            fx = ally.targetFood.target.x;
+                            fy = ally.targetFood.target.y;
+                        }
+
+                        if (!valid) {
+                            ally.targetFood = null;
+                        } else {
+                            const dx = fx - ally.x;
+                            const dy = fy - ally.y;
+                            const dist = Math.hypot(dx, dy);
+                            if (dist > (ally.targetFood.reach || 24)) {
+                                const nextPos = resolveObstacles(
+                                    ally.x + (dx / dist) * (ally.speed * 1.05) * dt,
+                                    ally.y + (dy / dist) * (ally.speed * 1.05) * dt,
+                                    14
+                                );
+                                ally.x = nextPos.x;
+                                ally.y = nextPos.y;
+                                ally.angle = Math.atan2(dy, dx);
+                                ally.isMoving = true;
+                                ally.walkCycle += dt * 12;
+                            } else {
+                                monkeyConsumeFood(ally, ally.targetFood);
+                                ally.targetFood = null;
+                                ally.forageCooldown = randomRange(5, 11);
+                                ally.isMoving = false;
+                            }
+                        }
                     } else {
-                        const dx = fx - ally.x;
-                        const dy = fy - ally.y;
+                        const dx = monkey.x - ally.x;
+                        const dy = monkey.y - ally.y;
                         const dist = Math.hypot(dx, dy);
-                        if (dist > (ally.targetFood.reach || 24)) {
+                        if (dist > 58) {
                             const nextPos = resolveObstacles(
                                 ally.x + (dx / dist) * ally.speed * dt,
                                 ally.y + (dy / dist) * ally.speed * dt,
@@ -4108,37 +4199,8 @@
                             ally.isMoving = true;
                             ally.walkCycle += dt * 12;
                         } else {
-                            monkeyConsumeFood(ally, ally.targetFood);
-                            ally.targetFood = null;
-                            ally.forageCooldown = randomRange(9, 19);
                             ally.isMoving = false;
                         }
-                    }
-                } else {
-                    ally.forageCooldown = (ally.forageCooldown ?? randomRange(6, 14)) - dt;
-                    if (ally.forageCooldown <= 0) {
-                        ally.forageCooldown = randomRange(8, 18);
-                        if (Math.random() < 0.65) {
-                            ally.targetFood = findNearestFoodForMonkey(ally);
-                        }
-                    }
-
-                    const dx = monkey.x - ally.x;
-                    const dy = monkey.y - ally.y;
-                    const dist = Math.hypot(dx, dy);
-                    if (dist > 58) {
-                        const nextPos = resolveObstacles(
-                            ally.x + (dx / dist) * ally.speed * dt,
-                            ally.y + (dy / dist) * ally.speed * dt,
-                            14
-                        );
-                        ally.x = nextPos.x;
-                        ally.y = nextPos.y;
-                        ally.angle = Math.atan2(dy, dx);
-                        ally.isMoving = true;
-                        ally.walkCycle += dt * 12;
-                    } else {
-                        ally.isMoving = false;
                     }
                 }
             }
