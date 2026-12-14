@@ -318,6 +318,87 @@
             pointer-events: none;
         }
 
+        /* Отображение Кристала мира под полоской опыта */
+        .world-crystal-hud {
+            width: 42px;
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            gap: 2px;
+            background: rgba(24, 16, 42, 0.9);
+            border: 1px solid rgba(186, 104, 200, 0.75);
+            border-radius: 12px;
+            padding: 6px 4px;
+            box-shadow: 0 4px 14px rgba(156, 39, 176, 0.45);
+            pointer-events: none;
+        }
+
+        .world-crystal-hud.visible {
+            display: flex;
+        }
+
+        .world-crystal-icon {
+            font-size: 16px;
+            line-height: 1.1;
+            filter: drop-shadow(0 0 6px rgba(206, 147, 216, 0.9));
+        }
+
+        .world-crystal-label {
+            color: #e1bee7;
+            font-size: 8px;
+            font-weight: 900;
+            text-align: center;
+            line-height: 1.1;
+        }
+
+        /* Верхняя полоска здоровья босса Туалетный Джо */
+        .boss-hp-hud {
+            position: fixed;
+            top: 58px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: min(360px, 84vw);
+            background: rgba(28, 12, 14, 0.92);
+            border: 2px solid rgba(255, 82, 82, 0.78);
+            border-radius: 14px;
+            padding: 7px 12px;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
+            z-index: 22;
+            display: none;
+            flex-direction: column;
+            gap: 5px;
+            pointer-events: none;
+        }
+
+        .boss-hp-hud.visible {
+            display: flex;
+        }
+
+        .boss-hp-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            color: #ffcdd2;
+            font-size: 13px;
+            font-weight: 900;
+            letter-spacing: 0.3px;
+        }
+
+        .boss-hp-track {
+            width: 100%;
+            height: 11px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.14);
+            overflow: hidden;
+        }
+
+        .boss-hp-fill {
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, #d32f2f, #ff5252);
+            transition: width 0.12s ease-out;
+        }
+
         .xp-level-label {
             color: #81d4fa;
             font-size: 10px;
@@ -570,6 +651,21 @@
             </div>
             <span id="xpLevelText" class="xp-level-label">LV 1</span>
         </div>
+        <div id="worldCrystalHud" class="world-crystal-hud" aria-label="Кристал мира">
+            <span class="world-crystal-icon">💎</span>
+            <span class="world-crystal-label">Кристал мира</span>
+        </div>
+    </div>
+
+    <!-- Полоска здоровья босса Туалетный Джо -->
+    <div id="bossHpHud" class="boss-hp-hud" aria-label="Здоровье Туалетного Джо">
+        <div class="boss-hp-header">
+            <span>Туалетный Джо</span>
+            <span id="bossHpValue">367 / 367</span>
+        </div>
+        <div class="boss-hp-track">
+            <div id="bossHpFill" class="boss-hp-fill"></div>
+        </div>
     </div>
 
     <!-- Индикатор текущего дня -->
@@ -682,6 +778,10 @@
         const saveBabyNameBtn = document.getElementById('saveBabyNameBtn');
         const xpLevelText = document.getElementById('xpLevelText');
         const xpBarFill = document.getElementById('xpBarFill');
+        const worldCrystalHud = document.getElementById('worldCrystalHud');
+        const bossHpHud = document.getElementById('bossHpHud');
+        const bossHpValue = document.getElementById('bossHpValue');
+        const bossHpFill = document.getElementById('bossHpFill');
         const upgradeModal = document.getElementById('upgradeModal');
         const upgHpBtn = document.getElementById('upgHpBtn');
         const upgDamageBtn = document.getElementById('upgDamageBtn');
@@ -707,6 +807,8 @@
         const EAT_SOUND_URL = 'https://files.catbox.moe/3q7ha1.mp3';
         const POOP_SOUND_URL = 'https://files.catbox.moe/gvbh2v.mp3';
         const RAIN_SOUND_URL = 'https://files.catbox.moe/l2ijt9.mp3';
+        const JOE_BOSS_MUSIC_URL = 'https://files.catbox.moe/k4vrud.mp3';
+        const JOE_JUMP_SOUND_URL = 'https://files.catbox.moe/qg6aph.mp3';
         const BONUS_EAT_SOUND_URLS = [
             'https://files.catbox.moe/li1lgb.mp3',
             'https://files.catbox.moe/ymwdbg.mp3'
@@ -734,6 +836,59 @@
         const poopAudio = new Audio(POOP_SOUND_URL);
         poopAudio.crossOrigin = 'anonymous';
         poopAudio.volume = 0.72;
+
+        const joeBossMusic = new Audio(JOE_BOSS_MUSIC_URL);
+        joeBossMusic.loop = true;
+        joeBossMusic.volume = 0.52;
+
+        function playJoeJumpSound() {
+            try {
+                const snd = new Audio(JOE_JUMP_SOUND_URL);
+                snd.volume = Math.max(0.05, Math.min(1, 0.78 * getCaveDampMultiplier()));
+                const p = snd.play();
+                if (p && typeof p.catch === 'function') {
+                    p.catch(() => {});
+                }
+            } catch (err) {
+                // Безопасно пропускаем ошибки воспроизведения
+            }
+        }
+
+        function syncJoeBossMusic() {
+            const shouldPlay = Boolean(
+                forestSoundStarted &&
+                toiletJoeState.active &&
+                toiletJoeState.combatStarted &&
+                toiletJoeState.phase !== 'defeated' &&
+                toiletJoeState.joe &&
+                toiletJoeState.joe.hp > 1 &&
+                monkey &&
+                monkey.hp > 0
+            );
+
+            if (!shouldPlay) {
+                try {
+                    if (!joeBossMusic.paused) {
+                        joeBossMusic.pause();
+                    }
+                } catch (err) {
+                    // Игнорируем ошибки паузы
+                }
+                return;
+            }
+
+            try {
+                joeBossMusic.volume = Math.max(0.02, Math.min(1, 0.52 * getCaveDampMultiplier()));
+                if (joeBossMusic.paused) {
+                    const p = joeBossMusic.play();
+                    if (p && typeof p.catch === 'function') {
+                        p.catch(() => {});
+                    }
+                }
+            } catch (err) {
+                // Безопасно пропускаем ошибки воспроизведения
+            }
+        }
 
         const bonusEatAudios = BONUS_EAT_SOUND_URLS.map((url) => {
             const audio = new Audio(url);
@@ -816,6 +971,9 @@
 
             if (forestSoundStarted) {
                 forestSound.volume = Math.max(0.01, Math.min(1, 0.35 * caveAudioDamp));
+            }
+            if (!joeBossMusic.paused) {
+                joeBossMusic.volume = Math.max(0.02, Math.min(1, 0.52 * caveAudioDamp));
             }
             if (!playerWalkAudio.paused) {
                 playerWalkAudio.volume = Math.max(0.01, Math.min(1, 0.36 * caveAudioDamp));
@@ -1053,13 +1211,16 @@
 
             if (forestSoundStarted && !forestSound.paused) {
                 syncRainAudio();
+                syncJoeBossMusic();
                 return;
             }
             forestSound.play().then(() => {
                 forestSoundStarted = true;
                 syncRainAudio();
+                syncJoeBossMusic();
             }).catch(() => {
                 syncRainAudio();
+                syncJoeBossMusic();
             });
         }
 
@@ -1275,14 +1436,6 @@
             return null;
         }
 
-        function migrateSaveData(rawData) {
-            if (!rawData || typeof rawData !== 'object') return null;
-            return {
-                ...rawData,
-                version: SAVE_SCHEMA_VERSION
-            };
-        }
-
         function serializeWorldState() {
             if (!monkey) return null;
 
@@ -1368,7 +1521,9 @@
                     forageCooldown: ally.forageCooldown || 10
                 })),
                 toiletJoeState: {
-                    triggeredDay20: Boolean(toiletJoeState.triggeredDay20)
+                    defeatedPermanently: Boolean(toiletJoeState.defeatedPermanently),
+                    hasWorldCrystal: Boolean(toiletJoeState.hasWorldCrystal),
+                    droppedCrystal: toiletJoeState.droppedCrystal ? { ...toiletJoeState.droppedCrystal } : null
                 }
             };
         }
@@ -1541,7 +1696,11 @@
                 }
 
                 if (data.toiletJoeState) {
-                    toiletJoeState.triggeredDay20 = Boolean(data.toiletJoeState.triggeredDay20);
+                    toiletJoeState.defeatedPermanently = Boolean(data.toiletJoeState.defeatedPermanently);
+                    toiletJoeState.hasWorldCrystal = Boolean(data.toiletJoeState.hasWorldCrystal);
+                    toiletJoeState.droppedCrystal = data.toiletJoeState.droppedCrystal
+                        ? { ...data.toiletJoeState.droppedCrystal }
+                        : null;
                 }
 
                 isRestoringSave = false;
@@ -1556,10 +1715,17 @@
             }
         }
 
-        // Система события «Туалетный Джо» (приход на 20-й день)
-        const JOE_DAY_20_LINES = [
-            'Мне нужно было отлучится, смотрю ты времени не терял.',
-            'Заберу у тебя троих.'
+        // Система босса «Туалетный Джо» (приходит сразу с 4 обезьянами)
+        const JOE_INTRO_LINE = 'Последнее время идут беспорядки, я буду ходить здесь.';
+        const JOE_DEFEAT_LINE = 'ты ещё пожалеешь об этом...';
+        const JOE_COMBAT_LINES = [
+            'ничтожество',
+            'тварина',
+            'свинья',
+            'как у него так регает',
+            'капец больной',
+            'ты проиграешь',
+            'твои яйца в опасности'
         ];
 
         const NIGHT_WAKE_PHRASES = [
@@ -1573,14 +1739,61 @@
 
         const toiletJoeState = {
             active: false,
+            combatStarted: false,
+            defeatedPermanently: false,
+            hasWorldCrystal: false,
+            droppedCrystal: null,
             phase: 'idle',
             timer: 0,
-            dialogIndex: 0,
-            dialogTimer: 0,
+            combatSpeechTimer: 2.2,
+            attackQueue: [],
+            attackCooldown: 1.1,
+            currentAttack: null,
+            dustParticles: [],
             joe: null,
-            takenChildren: [],
-            triggeredDay20: false
+            escorts: []
         };
+
+        function updateWorldCrystalHud() {
+            if (!worldCrystalHud) return;
+            worldCrystalHud.classList.toggle('visible', Boolean(toiletJoeState.hasWorldCrystal));
+        }
+
+        function updateBossHpHud() {
+            if (!bossHpHud || !bossHpValue || !bossHpFill) return;
+            const show = Boolean(
+                toiletJoeState.active &&
+                toiletJoeState.combatStarted &&
+                !toiletJoeState.defeatedPermanently &&
+                toiletJoeState.joe
+            );
+            bossHpHud.classList.toggle('visible', show);
+            if (!show) return;
+
+            const currentHp = Math.max(0, Math.round(toiletJoeState.joe.hp));
+            const maxHp = toiletJoeState.joe.maxHp || 367;
+            const pct = Math.max(0, Math.min(100, (toiletJoeState.joe.hp / maxHp) * 100));
+            bossHpValue.textContent = `${currentHp} / ${maxHp}`;
+            bossHpFill.style.width = `${pct.toFixed(1)}%`;
+        }
+
+        function refillJoeAttackQueue() {
+            const pool = ['melee', 'charge', 'jump'];
+            for (let i = pool.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                const tmp = pool[i];
+                pool[i] = pool[j];
+                pool[j] = tmp;
+            }
+            toiletJoeState.attackQueue = pool;
+        }
+
+        function pickNextJoeAttackType() {
+            if (!Array.isArray(toiletJoeState.attackQueue) || toiletJoeState.attackQueue.length === 0) {
+                refillJoeAttackQueue();
+            }
+            return toiletJoeState.attackQueue.shift();
+        }
 
         function updateDayHud() {
             if (!dayValueEl || !dayHud) return;
@@ -1593,12 +1806,7 @@
             }
         }
 
-        function isPlayerLockedByJoe() {
-            if (!toiletJoeState.active || !toiletJoeState.joe) return false;
-            return toiletJoeState.phase === 'approaching' || toiletJoeState.phase === 'dialog';
-        }
-
-        function createJoeEntity(x, y, hp, damage, speed, scale = 1.18, label = 'туалетный Джо') {
+        function createJoeEntity(x, y, hp, damage, speed, scale = 1.22, label = 'Туалетный Джо') {
             return {
                 x,
                 y,
@@ -1619,198 +1827,514 @@
             };
         }
 
-        function spawnJoeDay20Event() {
-            if (!monkey || monkey.hp <= 0 || toiletJoeState.active || toiletJoeState.triggeredDay20) return;
-            toiletJoeState.triggeredDay20 = true;
+        function spawnJoeAtStart() {
+            if (toiletJoeState.defeatedPermanently || toiletJoeState.active || !monkey) return;
 
             const spawnAngle = randomRange(0, Math.PI * 2);
-            const spawnDist = 300;
+            const spawnDist = 230;
             const jx = Math.max(80, Math.min(WORLD_WIDTH - 80, monkey.x + Math.cos(spawnAngle) * spawnDist));
             const jy = Math.max(80, Math.min(WORLD_HEIGHT - 80, monkey.y + Math.sin(spawnAngle) * spawnDist));
 
             toiletJoeState.active = true;
-            toiletJoeState.phase = 'approaching';
-            toiletJoeState.dialogIndex = 0;
-            toiletJoeState.dialogTimer = 0;
+            toiletJoeState.combatStarted = false;
+            toiletJoeState.phase = 'patrol';
             toiletJoeState.timer = 0;
-            toiletJoeState.joe = createJoeEntity(jx, jy, 120, 8, 235, 1.18, 'туалетный Джо');
-            toiletJoeState.takenChildren = [];
-        }
+            toiletJoeState.combatSpeechTimer = 2.0;
+            toiletJoeState.currentAttack = null;
+            toiletJoeState.attackCooldown = 1.1;
+            refillJoeAttackQueue();
 
-        function takeThreeChildrenWithJoe() {
-            const taken = [];
-            let childrenRemoved = 0;
+            const joe = createJoeEntity(jx, jy, 367, 5, 210, 1.22, 'Туалетный Джо');
+            joe.wanderTimer = randomRange(1.2, 2.6);
+            joe.wanderAngle = spawnAngle;
+            joe.fallen = false;
+            joe.fallAngle = 0;
+            toiletJoeState.joe = joe;
 
-            for (let i = allyMonkeys.length - 1; i >= 0 && childrenRemoved < 3; i--) {
-                const ally = allyMonkeys[i];
-                if (!ally.isAdult) {
-                    allyMonkeys.splice(i, 1);
-                    taken.push({
-                        x: ally.x,
-                        y: ally.y,
-                        angle: ally.angle,
-                        speed: ally.speed || 205,
-                        walkCycle: ally.walkCycle || 0,
-                        isMoving: true,
-                        hp: ally.hp || 15,
-                        maxHp: ally.maxHp || 15,
-                        damage: 1,
-                        attackTimer: 0,
-                        attackCooldown: 0,
-                        hurtTimer: 0,
-                        scale: ally.scale || 0.65,
-                        name: ally.name || 'Малыш'
-                    });
-                    childrenRemoved += 1;
-                }
-            }
-
-            if (childrenRemoved < 3) {
-                for (let i = wildMonkeys.length - 1; i >= 0 && childrenRemoved < 3; i--) {
-                    const wm = wildMonkeys[i];
-                    if (!wm.isAdult) {
-                        wildMonkeys.splice(i, 1);
-                        taken.push({
-                            x: wm.x,
-                            y: wm.y,
-                            angle: wm.angle,
-                            speed: wm.speed || 155,
-                            walkCycle: wm.walkCycle || 0,
-                            isMoving: true,
-                            hp: wm.hp || 9,
-                            maxHp: wm.maxHp || 9,
-                            damage: 1,
-                            attackTimer: 0,
-                            attackCooldown: 0,
-                            hurtTimer: 0,
-                            scale: wm.scale || 0.65,
-                            name: 'Малыш'
-                        });
-                        childrenRemoved += 1;
-                    }
-                }
-            }
-
-            while (childrenRemoved < 3) {
-                const offsetAngle = (childrenRemoved / 3) * Math.PI * 2;
-                taken.push({
-                    x: monkey.x + Math.cos(offsetAngle) * 34,
-                    y: monkey.y + Math.sin(offsetAngle) * 34,
-                    angle: offsetAngle,
-                    speed: 205,
-                    walkCycle: 0,
-                    isMoving: true,
-                    hp: 15,
-                    maxHp: 15,
-                    damage: 1,
+            toiletJoeState.escorts = [];
+            for (let i = 0; i < 4; i++) {
+                const ea = spawnAngle + (i / 4) * Math.PI * 2;
+                const ex = Math.max(60, Math.min(WORLD_WIDTH - 60, jx + Math.cos(ea) * 58));
+                const ey = Math.max(60, Math.min(WORLD_HEIGHT - 60, jy + Math.sin(ea) * 58));
+                toiletJoeState.escorts.push({
+                    x: ex,
+                    y: ey,
+                    angle: ea,
+                    speed: 195,
+                    walkCycle: randomRange(0, Math.PI * 2),
+                    isMoving: false,
+                    hp: 40,
+                    maxHp: 40,
+                    damage: 2,
                     attackTimer: 0,
-                    attackCooldown: 0,
+                    attackCooldown: randomRange(0.4, 1.0),
                     hurtTimer: 0,
-                    scale: 0.65,
-                    name: 'Малыш'
+                    scale: 0.92,
+                    slotAngle: ea
                 });
-                childrenRemoved += 1;
             }
 
-            toiletJoeState.takenChildren = taken;
-            if (monkey && monkey.hp > 0) {
-                spawnFloatingText(monkey.x, monkey.y - 34, 'Джо забрал 3 малышей!', '#ffab91', 16);
+            updateBossHpHud();
+            syncJoeBossMusic();
+        }
+
+        function triggerJoeFallAtOneHp() {
+            const joe = toiletJoeState.joe;
+            if (!joe || toiletJoeState.phase === 'defeated') return;
+
+            joe.hp = 1;
+            joe.fallen = true;
+            joe.fallAngle = Math.PI * 0.5;
+            joe.isMoving = false;
+            joe.speechText = JOE_DEFEAT_LINE;
+            joe.speechTimer = 2.6;
+            toiletJoeState.currentAttack = null;
+            toiletJoeState.phase = 'defeated';
+            toiletJoeState.timer = 2.4;
+
+            updateBossHpHud();
+            syncJoeBossMusic();
+            saveGameToLocalStorage();
+        }
+
+        function damageToiletJoe(amount) {
+            if (!toiletJoeState.active || !toiletJoeState.joe || toiletJoeState.phase === 'defeated') return;
+            const joe = toiletJoeState.joe;
+            const dmg = Math.max(0.01, Number(amount) || 0);
+
+            if (!toiletJoeState.combatStarted) {
+                toiletJoeState.combatStarted = true;
+                toiletJoeState.phase = 'combat';
+                toiletJoeState.attackCooldown = 0.85;
+                toiletJoeState.combatSpeechTimer = 1.6;
+                joe.speechText = JOE_COMBAT_LINES[Math.floor(Math.random() * JOE_COMBAT_LINES.length)];
+                joe.speechTimer = 2.4;
+                refillJoeAttackQueue();
+                startForestSound();
+                syncJoeBossMusic();
+            }
+
+            joe.hurtTimer = 0.22;
+            const nextHp = Math.max(1, Math.round((joe.hp - dmg) * 100) / 100);
+            joe.hp = nextHp;
+
+            const dmgLabel = Number.isInteger(dmg) ? `-${dmg}` : `-${dmg.toFixed(2)}`;
+            spawnFloatingText(joe.x, joe.y - 34, dmgLabel, '#ff5252', 17);
+            updateBossHpHud();
+
+            if (joe.hp <= 1) {
+                triggerJoeFallAtOneHp();
             }
         }
 
-        function finishToiletJoeEvent() {
-            toiletJoeState.active = false;
-            toiletJoeState.phase = 'idle';
-            toiletJoeState.joe = null;
-            toiletJoeState.takenChildren = [];
-            toiletJoeState.dialogIndex = 0;
-            toiletJoeState.dialogTimer = 0;
-            toiletJoeState.timer = 0;
-        }
+        function startJoeAttack(type) {
+            const joe = toiletJoeState.joe;
+            if (!joe || !monkey || monkey.hp <= 0) return;
 
-        function updateToiletJoeSystem(dt) {
-            if (!monkey || monkey.hp <= 0) {
-                if (toiletJoeState.active) finishToiletJoeEvent();
+            if (type === 'melee') {
+                const dx = monkey.x - joe.x;
+                const dy = monkey.y - joe.y;
+                const dist = Math.hypot(dx, dy);
+                joe.angle = Math.atan2(dy, dx);
+                joe.attackTimer = 0.26;
+                if (dist <= 76) {
+                    damagePlayer(5);
+                }
+                toiletJoeState.currentAttack = null;
+                toiletJoeState.attackCooldown = 1.25;
                 return;
             }
 
-            if (!toiletJoeState.triggeredDay20 && getCurrentDayNumber() >= 20 && !isNightTime()) {
-                spawnJoeDay20Event();
+            if (type === 'charge') {
+                const aimAngle = Math.atan2(monkey.y - joe.y, monkey.x - joe.x);
+                const halfScreenLen = Math.max(220, Math.min(460, Math.min(canvas.width || 600, canvas.height || 800) * 0.5));
+                toiletJoeState.currentAttack = {
+                    type: 'charge',
+                    stage: 'aiming',
+                    timer: 2.0,
+                    startX: joe.x,
+                    startY: joe.y,
+                    angle: aimAngle,
+                    length: halfScreenLen,
+                    width: 44,
+                    hitIds: new Set()
+                };
+                joe.angle = aimAngle;
+                return;
             }
 
-            if (!toiletJoeState.active || !toiletJoeState.joe) return;
+            if (type === 'jump') {
+                const tx = Math.max(60, Math.min(WORLD_WIDTH - 60, monkey.x));
+                const ty = Math.max(60, Math.min(WORLD_HEIGHT - 60, monkey.y));
+                toiletJoeState.currentAttack = {
+                    type: 'jump',
+                    stage: 'telegraph',
+                    timer: 1.0,
+                    targetX: tx,
+                    targetY: ty,
+                    radius: 86
+                };
+            }
+        }
+
+        function applyJoeChargeLineDamage(atk) {
+            const x1 = atk.startX;
+            const y1 = atk.startY;
+            const x2 = x1 + Math.cos(atk.angle) * atk.length;
+            const y2 = y1 + Math.sin(atk.angle) * atk.length;
+            const halfW = atk.width * 0.5;
+
+            function distToLine(px, py) {
+                const vx = x2 - x1;
+                const vy = y2 - y1;
+                const lenSq = vx * vx + vy * vy;
+                if (lenSq <= 0.0001) return Math.hypot(px - x1, py - y1);
+                const t = Math.max(0, Math.min(1, ((px - x1) * vx + (py - y1) * vy) / lenSq));
+                const projX = x1 + t * vx;
+                const projY = y1 + t * vy;
+                return Math.hypot(px - projX, py - projY);
+            }
+
+            if (monkey && monkey.hp > 0 && !atk.hitIds.has('player')) {
+                if (distToLine(monkey.x, monkey.y) <= halfW + 18) {
+                    atk.hitIds.add('player');
+                    damagePlayer(10);
+                }
+            }
+
+            allyMonkeys.forEach((ally, idx) => {
+                if (!ally || ally.hp <= 0) return;
+                const key = 'ally_' + idx;
+                if (atk.hitIds.has(key)) return;
+                if (distToLine(ally.x, ally.y) <= halfW + 16) {
+                    atk.hitIds.add(key);
+                    ally.hp = Math.max(0, ally.hp - 10);
+                    ally.hurtTimer = 0.25;
+                    spawnFloatingText(ally.x, ally.y - 24, '-10', '#ff5252', 15);
+                }
+            });
+        }
+
+        function applyJoeJumpCircleDamage(tx, ty, radius) {
+            playJoeJumpSound();
+            for (let i = 0; i < 24; i++) {
+                const ang = randomRange(0, Math.PI * 2);
+                const dist = randomRange(6, radius);
+                const spd = randomRange(35, 130);
+                toiletJoeState.dustParticles.push({
+                    x: tx + Math.cos(ang) * dist,
+                    y: ty + Math.sin(ang) * dist,
+                    vx: Math.cos(ang) * spd,
+                    vy: Math.sin(ang) * spd,
+                    radius: randomRange(8, 17),
+                    alpha: 0.85,
+                    life: randomRange(0.45, 0.85)
+                });
+            }
+
+            if (monkey && monkey.hp > 0) {
+                if (Math.hypot(monkey.x - tx, monkey.y - ty) <= radius + 18) {
+                    damagePlayer(10);
+                }
+            }
+
+            allyMonkeys.forEach((ally) => {
+                if (!ally || ally.hp <= 0) return;
+                if (Math.hypot(ally.x - tx, ally.y - ty) <= radius + 16) {
+                    ally.hp = Math.max(0, ally.hp - 10);
+                    ally.hurtTimer = 0.25;
+                    spawnFloatingText(ally.x, ally.y - 24, '-10', '#ff5252', 15);
+                }
+            });
+        }
+
+        function updateToiletJoeSystem(dt, time = 0) {
+            for (let i = toiletJoeState.dustParticles.length - 1; i >= 0; i--) {
+                const dp = toiletJoeState.dustParticles[i];
+                dp.x += dp.vx * dt;
+                dp.y += dp.vy * dt;
+                dp.vx *= 0.92;
+                dp.vy *= 0.92;
+                dp.radius += 14 * dt;
+                dp.life -= dt;
+                dp.alpha = Math.max(0, Math.min(0.85, dp.life / 0.65));
+                if (dp.life <= 0) {
+                    toiletJoeState.dustParticles.splice(i, 1);
+                }
+            }
+
+            if (toiletJoeState.droppedCrystal && monkey && monkey.hp > 0) {
+                const cr = toiletJoeState.droppedCrystal;
+                if (Math.hypot(monkey.x - cr.x, monkey.y - cr.y) <= cr.radius + 26) {
+                    toiletJoeState.hasWorldCrystal = true;
+                    toiletJoeState.droppedCrystal = null;
+                    updateWorldCrystalHud();
+                    spawnFloatingText(monkey.x, monkey.y - 38, '💎 Кристал мира подобран!', '#e1bee7', 16);
+                    saveGameToLocalStorage();
+                }
+            }
+
+            if (toiletJoeState.defeatedPermanently) {
+                toiletJoeState.active = false;
+                toiletJoeState.joe = null;
+                toiletJoeState.escorts = [];
+                updateBossHpHud();
+                syncJoeBossMusic();
+                return;
+            }
+
+            if (!toiletJoeState.active && monkey && monkey.hp > 0) {
+                spawnJoeAtStart();
+            }
+
+            if (!toiletJoeState.active || !toiletJoeState.joe) {
+                updateBossHpHud();
+                syncJoeBossMusic();
+                return;
+            }
 
             const joe = toiletJoeState.joe;
-            const dx = monkey.x - joe.x;
-            const dy = monkey.y - joe.y;
-            const dist = Math.hypot(dx, dy);
+            if (joe.attackTimer > 0) joe.attackTimer = Math.max(0, joe.attackTimer - dt);
+            if (joe.hurtTimer > 0) joe.hurtTimer = Math.max(0, joe.hurtTimer - dt);
+            if (joe.speechTimer > 0) {
+                joe.speechTimer = Math.max(0, joe.speechTimer - dt);
+                if (joe.speechTimer <= 0) {
+                    joe.speechText = '';
+                }
+            }
 
-            if (toiletJoeState.phase === 'approaching') {
-                if (dist > 64) {
-                    const nextPos = resolveObstacles(
-                        joe.x + (dx / dist) * joe.speed * dt,
-                        joe.y + (dy / dist) * joe.speed * dt,
-                        20
-                    );
-                    joe.x = nextPos.x;
-                    joe.y = nextPos.y;
-                    joe.angle = Math.atan2(dy, dx);
-                    joe.isMoving = true;
-                    joe.walkCycle += dt * 13;
-                } else {
-                    joe.isMoving = false;
-                    joe.angle = Math.atan2(dy, dx);
-                    toiletJoeState.phase = 'dialog';
-                    toiletJoeState.dialogIndex = 0;
-                    toiletJoeState.dialogTimer = 0;
-                }
-            } else if (toiletJoeState.phase === 'dialog') {
+            if (toiletJoeState.phase === 'defeated') {
+                joe.fallen = true;
+                joe.fallAngle = Math.min(Math.PI * 0.5, (joe.fallAngle || 0) + dt * 4.5);
                 joe.isMoving = false;
-                joe.angle = Math.atan2(dy, dx);
-                toiletJoeState.dialogTimer += dt;
-                if (toiletJoeState.dialogTimer >= 2.6) {
-                    toiletJoeState.dialogTimer = 0;
-                    toiletJoeState.dialogIndex += 1;
-                    if (toiletJoeState.dialogIndex >= JOE_DAY_20_LINES.length) {
-                        takeThreeChildrenWithJoe();
-                        toiletJoeState.phase = 'leaving';
-                        toiletJoeState.timer = 0;
-                    }
+                joe.speechText = JOE_DEFEAT_LINE;
+                joe.speechTimer = Math.max(joe.speechTimer || 0, 0.5);
+                toiletJoeState.timer -= dt;
+                if (toiletJoeState.timer <= 0) {
+                    toiletJoeState.droppedCrystal = {
+                        x: joe.x,
+                        y: joe.y,
+                        radius: 18
+                    };
+                    toiletJoeState.active = false;
+                    toiletJoeState.combatStarted = false;
+                    toiletJoeState.defeatedPermanently = true;
+                    toiletJoeState.currentAttack = null;
+                    toiletJoeState.joe = null;
+                    toiletJoeState.escorts = [];
+                    updateBossHpHud();
+                    syncJoeBossMusic();
+                    saveGameToLocalStorage();
                 }
-            } else if (toiletJoeState.phase === 'leaving') {
-                toiletJoeState.timer += dt;
-                const awayAngle = Math.atan2(joe.y - monkey.y, joe.x - monkey.x);
+                return;
+            }
+
+            if (!monkey || monkey.hp <= 0) {
+                joe.isMoving = false;
+                syncJoeBossMusic();
+                return;
+            }
+
+            if (!toiletJoeState.combatStarted) {
+                const distToPlayer = Math.hypot(monkey.x - joe.x, monkey.y - joe.y);
+                if (distToPlayer <= 165) {
+                    joe.speechText = JOE_INTRO_LINE;
+                    joe.speechTimer = 0.35;
+                } else if (joe.speechText === JOE_INTRO_LINE) {
+                    joe.speechText = '';
+                    joe.speechTimer = 0;
+                }
+
+                joe.wanderTimer = (joe.wanderTimer ?? 1.5) - dt;
+                if (joe.wanderTimer <= 0) {
+                    joe.wanderTimer = randomRange(1.4, 3.0);
+                    joe.wanderAngle = (joe.wanderAngle || 0) + randomRange(-1.1, 1.1);
+                }
+
+                const patrolSpeed = joe.speed * 0.5;
                 const nextPos = resolveObstacles(
-                    joe.x + Math.cos(awayAngle) * joe.speed * dt,
-                    joe.y + Math.sin(awayAngle) * joe.speed * dt,
-                    20
+                    joe.x + Math.cos(joe.wanderAngle) * patrolSpeed * dt,
+                    joe.y + Math.sin(joe.wanderAngle) * patrolSpeed * dt,
+                    22
                 );
                 joe.x = nextPos.x;
                 joe.y = nextPos.y;
-                joe.angle = awayAngle;
+                joe.angle = joe.wanderAngle;
                 joe.isMoving = true;
-                joe.walkCycle += dt * 14;
+                joe.walkCycle += dt * 8.5;
 
-                toiletJoeState.takenChildren.forEach((child, idx) => {
-                    const slotAngle = awayAngle + Math.PI + (idx - 1) * 0.45;
-                    const targetX = joe.x + Math.cos(slotAngle) * 34;
-                    const targetY = joe.y + Math.sin(slotAngle) * 34;
-                    const cdx = targetX - child.x;
-                    const cdy = targetY - child.y;
-                    const cdist = Math.hypot(cdx, cdy);
-                    if (cdist > 4) {
-                        child.x += (cdx / cdist) * (joe.speed * 1.1) * dt;
-                        child.y += (cdy / cdist) * (joe.speed * 1.1) * dt;
-                        child.angle = Math.atan2(cdy, cdx);
-                        child.isMoving = true;
-                        child.walkCycle += dt * 14;
+                toiletJoeState.escorts.forEach((esc, idx) => {
+                    if (!esc || esc.hp <= 0) return;
+                    const slotAngle = (esc.slotAngle ?? (idx / 4) * Math.PI * 2) + time * 0.45;
+                    const tx = joe.x + Math.cos(slotAngle) * 58;
+                    const ty = joe.y + Math.sin(slotAngle) * 58;
+                    const dx = tx - esc.x;
+                    const dy = ty - esc.y;
+                    const dist = Math.hypot(dx, dy);
+                    if (dist > 8) {
+                        const ePos = resolveObstacles(
+                            esc.x + (dx / dist) * (esc.speed * 0.65) * dt,
+                            esc.y + (dy / dist) * (esc.speed * 0.65) * dt,
+                            16
+                        );
+                        esc.x = ePos.x;
+                        esc.y = ePos.y;
+                        esc.angle = Math.atan2(dy, dx);
+                        esc.isMoving = true;
+                        esc.walkCycle += dt * 8.5;
+                    } else {
+                        esc.isMoving = false;
+                        esc.angle = joe.angle;
                     }
                 });
 
-                if (toiletJoeState.timer >= 3.2 || isOutOfPlayerView(joe.x, joe.y, 260)) {
-                    finishToiletJoeEvent();
+                updateBossHpHud();
+                syncJoeBossMusic();
+                return;
+            }
+
+            toiletJoeState.combatSpeechTimer = (toiletJoeState.combatSpeechTimer ?? 2.5) - dt;
+            if (toiletJoeState.combatSpeechTimer <= 0) {
+                toiletJoeState.combatSpeechTimer = randomRange(3.2, 5.6);
+                joe.speechText = JOE_COMBAT_LINES[Math.floor(Math.random() * JOE_COMBAT_LINES.length)];
+                joe.speechTimer = 2.3;
+            }
+
+            const atk = toiletJoeState.currentAttack;
+            if (atk) {
+                if (atk.type === 'charge') {
+                    if (atk.stage === 'aiming') {
+                        atk.timer -= dt;
+                        const aimAngle = Math.atan2(monkey.y - joe.y, monkey.x - joe.x);
+                        atk.startX = joe.x;
+                        atk.startY = joe.y;
+                        atk.angle = aimAngle;
+                        joe.angle = aimAngle;
+                        joe.isMoving = false;
+                        if (atk.timer <= 0) {
+                            atk.stage = 'dashing';
+                            atk.timer = 0.26;
+                            joe.attackTimer = 0.26;
+                        }
+                    } else if (atk.stage === 'dashing') {
+                        atk.timer -= dt;
+                        const dashSpeed = atk.length / 0.26;
+                        const nextPos = resolveObstacles(
+                            joe.x + Math.cos(atk.angle) * dashSpeed * dt,
+                            joe.y + Math.sin(atk.angle) * dashSpeed * dt,
+                            22
+                        );
+                        joe.x = nextPos.x;
+                        joe.y = nextPos.y;
+                        joe.isMoving = true;
+                        joe.walkCycle += dt * 20;
+                        applyJoeChargeLineDamage(atk);
+                        if (atk.timer <= 0) {
+                            toiletJoeState.currentAttack = null;
+                            toiletJoeState.attackCooldown = 1.25;
+                        }
+                    }
+                } else if (atk.type === 'jump') {
+                    if (atk.stage === 'telegraph') {
+                        atk.timer -= dt;
+                        joe.isMoving = false;
+                        if (atk.timer <= 0) {
+                            const landPos = resolveObstacles(atk.targetX, atk.targetY, 22);
+                            joe.x = landPos.x;
+                            joe.y = landPos.y;
+                            joe.attackTimer = 0.3;
+                            applyJoeJumpCircleDamage(landPos.x, landPos.y, atk.radius);
+                            toiletJoeState.currentAttack = null;
+                            toiletJoeState.attackCooldown = 1.3;
+                        }
+                    }
+                }
+            } else {
+                const dx = monkey.x - joe.x;
+                const dy = monkey.y - joe.y;
+                const dist = Math.hypot(dx, dy);
+                joe.angle = Math.atan2(dy, dx);
+
+                if (dist > 54) {
+                    const nextPos = resolveObstacles(
+                        joe.x + (dx / dist) * joe.speed * dt,
+                        joe.y + (dy / dist) * joe.speed * dt,
+                        22
+                    );
+                    joe.x = nextPos.x;
+                    joe.y = nextPos.y;
+                    joe.isMoving = true;
+                    joe.walkCycle += dt * 12;
+                } else {
+                    joe.isMoving = false;
+                }
+
+                toiletJoeState.attackCooldown -= dt;
+                if (toiletJoeState.attackCooldown <= 0) {
+                    const nextType = pickNextJoeAttackType();
+                    startJoeAttack(nextType);
                 }
             }
+
+            toiletJoeState.escorts.forEach((esc, idx) => {
+                if (!esc || esc.hp <= 0) return;
+                if (esc.attackTimer > 0) esc.attackTimer = Math.max(0, esc.attackTimer - dt);
+                if (esc.attackCooldown > 0) esc.attackCooldown = Math.max(0, esc.attackCooldown - dt);
+                if (esc.hurtTimer > 0) esc.hurtTimer = Math.max(0, esc.hurtTimer - dt);
+
+                const distToPlayer = Math.hypot(monkey.x - esc.x, monkey.y - esc.y);
+                if (distToPlayer <= 190) {
+                    const dx = monkey.x - esc.x;
+                    const dy = monkey.y - esc.y;
+                    const dist = Math.max(1, Math.hypot(dx, dy));
+                    if (dist > 42) {
+                        const ePos = resolveObstacles(
+                            esc.x + (dx / dist) * esc.speed * dt,
+                            esc.y + (dy / dist) * esc.speed * dt,
+                            16
+                        );
+                        esc.x = ePos.x;
+                        esc.y = ePos.y;
+                        esc.angle = Math.atan2(dy, dx);
+                        esc.isMoving = true;
+                        esc.walkCycle += dt * 12;
+                    } else {
+                        esc.isMoving = false;
+                        esc.angle = Math.atan2(dy, dx);
+                        if (esc.attackCooldown <= 0) {
+                            esc.attackTimer = 0.22;
+                            esc.attackCooldown = 1.1;
+                            damagePlayer(esc.damage || 2);
+                        }
+                    }
+                    return;
+                }
+
+                const slotAngle = (esc.slotAngle ?? (idx / 4) * Math.PI * 2) + time * 0.45;
+                const tx = joe.x + Math.cos(slotAngle) * 58;
+                const ty = joe.y + Math.sin(slotAngle) * 58;
+                const dx = tx - esc.x;
+                const dy = ty - esc.y;
+                const dist = Math.hypot(dx, dy);
+                if (dist > 8) {
+                    const ePos = resolveObstacles(
+                        esc.x + (dx / dist) * esc.speed * dt,
+                        esc.y + (dy / dist) * esc.speed * dt,
+                        16
+                    );
+                    esc.x = ePos.x;
+                    esc.y = ePos.y;
+                    esc.angle = Math.atan2(dy, dx);
+                    esc.isMoving = true;
+                    esc.walkCycle += dt * 11;
+                } else {
+                    esc.isMoving = false;
+                    esc.angle = Math.atan2(joe.y - esc.y, joe.x - esc.x);
+                }
+            });
+
+            updateBossHpHud();
+            syncJoeBossMusic();
         }
 
         function drawJoeSpeechBubble(entity, text) {
@@ -1852,29 +2376,115 @@
         }
 
         function drawToiletJoeAndEscorts(time) {
+            if (toiletJoeState.currentAttack) {
+                const atk = toiletJoeState.currentAttack;
+                if (atk.type === 'charge') {
+                    const ex = atk.startX + Math.cos(atk.angle) * atk.length;
+                    const ey = atk.startY + Math.sin(atk.angle) * atk.length;
+                    ctx.save();
+                    ctx.lineCap = 'round';
+                    ctx.strokeStyle = atk.stage === 'dashing' ? 'rgba(244, 67, 54, 0.58)' : 'rgba(244, 67, 54, 0.28)';
+                    ctx.lineWidth = atk.width;
+                    ctx.beginPath();
+                    ctx.moveTo(atk.startX, atk.startY);
+                    ctx.lineTo(ex, ey);
+                    ctx.stroke();
+
+                    ctx.strokeStyle = 'rgba(255, 205, 210, 0.9)';
+                    ctx.lineWidth = 2.5;
+                    ctx.stroke();
+                    ctx.restore();
+                } else if (atk.type === 'jump' && atk.stage === 'telegraph') {
+                    ctx.save();
+                    ctx.fillStyle = 'rgba(244, 67, 54, 0.24)';
+                    ctx.strokeStyle = 'rgba(255, 82, 82, 0.92)';
+                    ctx.lineWidth = 3;
+                    ctx.beginPath();
+                    ctx.arc(atk.targetX, atk.targetY, atk.radius, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.stroke();
+                    ctx.restore();
+                }
+            }
+
+            for (const dp of toiletJoeState.dustParticles) {
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, Math.min(0.85, dp.alpha));
+                ctx.fillStyle = '#efebe9';
+                ctx.beginPath();
+                ctx.arc(dp.x, dp.y, dp.radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+
+            if (toiletJoeState.droppedCrystal) {
+                const cr = toiletJoeState.droppedCrystal;
+                ctx.save();
+                ctx.translate(cr.x, cr.y);
+                ctx.shadowColor = 'rgba(206, 147, 216, 0.9)';
+                ctx.shadowBlur = 14;
+                ctx.fillStyle = '#ab47bc';
+                ctx.strokeStyle = '#f3e5f5';
+                ctx.lineWidth = 2.5;
+                ctx.beginPath();
+                ctx.moveTo(0, -16);
+                ctx.lineTo(13, 0);
+                ctx.lineTo(0, 16);
+                ctx.lineTo(-13, 0);
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.shadowBlur = 0;
+                ctx.font = 'bold 12px sans-serif';
+                ctx.fillStyle = '#f3e5f5';
+                ctx.textAlign = 'center';
+                ctx.fillText('Кристал мира', 0, -22);
+                ctx.restore();
+            }
+
             if (!toiletJoeState.active) return;
 
-            for (const child of toiletJoeState.takenChildren) {
-                drawSingleMonkey(child, time, {
-                    furColor: '#8d6e63',
-                    bellyColor: '#d7ccc8',
+            for (const esc of toiletJoeState.escorts) {
+                if (!esc || esc.hp <= 0) continue;
+                drawSingleMonkey(esc, time, {
+                    furColor: '#5d4037',
+                    bellyColor: '#a1887f',
                     faceColor: '#ffe0b2',
-                    label: child.name || 'Малыш'
+                    label: 'Обезьяна Джо'
                 });
             }
 
             if (toiletJoeState.joe) {
-                drawSingleMonkey(toiletJoeState.joe, time, {
-                    furColor: '#3e2723',
-                    bellyColor: '#6d4c41',
-                    faceColor: '#ffcc80',
-                    label: toiletJoeState.joe.label || 'туалетный Джо'
-                });
+                const joe = toiletJoeState.joe;
+                if (joe.fallen) {
+                    ctx.save();
+                    ctx.translate(joe.x, joe.y);
+                    ctx.rotate(joe.fallAngle || Math.PI * 0.5);
+                    ctx.scale(joe.scale || 1.22, joe.scale || 1.22);
 
-                if (toiletJoeState.phase === 'dialog') {
-                    const activeLine = JOE_DAY_20_LINES[toiletJoeState.dialogIndex] || '';
-                    if (activeLine) {
-                        drawJoeSpeechBubble(toiletJoeState.joe, activeLine);
+                    ctx.beginPath();
+                    ctx.ellipse(0, 0, 18, 13, 0, 0, Math.PI * 2);
+                    ctx.fillStyle = '#3e2723';
+                    ctx.fill();
+
+                    ctx.beginPath();
+                    ctx.arc(12, 0, 10, 0, Math.PI * 2);
+                    ctx.fillStyle = '#ffcc80';
+                    ctx.fill();
+                    ctx.restore();
+
+                    drawJoeSpeechBubble(joe, joe.speechText || JOE_DEFEAT_LINE);
+                } else {
+                    drawSingleMonkey(joe, time, {
+                        furColor: '#3e2723',
+                        bellyColor: '#6d4c41',
+                        faceColor: '#ffcc80',
+                        label: joe.label || 'Туалетный Джо'
+                    });
+
+                    if (joe.speechText && joe.speechTimer > 0) {
+                        drawJoeSpeechBubble(joe, joe.speechText);
                     }
                 }
             }
@@ -3037,6 +3647,13 @@
             const playerDmg = getPlayerDamage();
             const dmgText = `-${Number.isInteger(playerDmg) ? playerDmg : playerDmg.toFixed(2)}`;
 
+            if (toiletJoeState.active && toiletJoeState.joe && toiletJoeState.phase !== 'defeated') {
+                const dJoe = Math.hypot(toiletJoeState.joe.x - monkey.x, toiletJoeState.joe.y - monkey.y);
+                if (dJoe <= hitRange + 24) {
+                    damageToiletJoe(playerDmg);
+                }
+            }
+
             for (const dummy of trainingDummies) {
                 const dist = Math.hypot(dummy.x - monkey.x, dummy.y - monkey.y);
                 if (dist <= hitRange + dummy.radius) {
@@ -3198,9 +3815,8 @@
             if (keys['KeyA'] || keys['ArrowLeft']) moveX -= 1;
             if (keys['KeyD'] || keys['ArrowRight']) moveX += 1;
 
-            const lockedByJoe = isPlayerLockedByJoe() || (toiletJoeState.phase === 'leaving' && toiletJoeState.timer < 0.8);
             const mag = Math.hypot(moveX, moveY);
-            if (!lockedByJoe && mag > 0.05) {
+            if (mag > 0.05) {
                 const normX = moveX / Math.max(1, mag);
                 const normY = moveY / Math.max(1, mag);
 
@@ -4820,7 +5436,11 @@
                 updateRain(dt);
                 updateCamera(dt);
                 updatePlayerMonkey(dt);
-                updateToiletJoeSystem(dt);
+                if (monkey && monkey.hp > 0) {
+                    updateToiletJoeSystem(dt, time);
+                } else {
+                    syncJoeBossMusic();
+                }
                 updateCaveState(dt);
                 updatePoopPiles(dt);
                 updateOtherMonkeysWalkSound();
@@ -5113,8 +5733,13 @@
                 spawnMonkey();
                 spawnWildMonkeys();
             }
+            if (!toiletJoeState.defeatedPermanently && monkey && monkey.hp > 0) {
+                spawnJoeAtStart();
+            }
             evaluateRainForCurrentPeriod();
             updateXpHud();
+            updateWorldCrystalHud();
+            updateBossHpHud();
             updateDayHud();
             startForestSound();
             requestAnimationFrame(gameLoop);
