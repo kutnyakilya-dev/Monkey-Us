@@ -786,6 +786,354 @@
         const TARGET_WILD_MONKEYS = 9;
         let wildRespawnTimer = 0;
 
+        const SAVE_STORAGE_KEY = 'mobile_monkey_world_save_v1';
+        let saveThrottleTimer = 0;
+        let isRestoringSave = false;
+
+        function serializeWorldState() {
+            if (!monkey) return null;
+
+            return {
+                version: 1,
+                savedAt: Date.now(),
+                dayNightElapsed,
+                camera: {
+                    x: camera.x,
+                    y: camera.y,
+                    zoom: camera.zoom
+                },
+                player: {
+                    x: monkey.x,
+                    y: monkey.y,
+                    angle: monkey.angle,
+                    hp: monkey.hp,
+                    maxHp: monkey.maxHp,
+                    scale: monkey.scale || 1
+                },
+                foodState: {
+                    value: foodState.value,
+                    max: foodState.max,
+                    hungerTimer: foodState.hungerTimer,
+                    regenTimer: foodState.regenTimer,
+                    starveDamageTimer: foodState.starveDamageTimer,
+                    timeSinceLastDamage: foodState.timeSinceLastDamage,
+                    selfBitesUsed: foodState.selfBitesUsed,
+                    maxSelfBites: foodState.maxSelfBites,
+                    failedSelfBite: foodState.failedSelfBite,
+                    starvingActive: foodState.starvingActive,
+                    starveProgress: foodState.starveProgress
+                },
+                playerHit100PoopTriggered,
+                bushesBerries: bushes.map(b => b.berries),
+                poopPiles: poopPiles.map(p => ({
+                    x: p.x,
+                    y: p.y,
+                    scale: p.scale || 1,
+                    life: p.life,
+                    maxLife: p.maxLife || 60,
+                    fromPlayer: Boolean(p.fromPlayer)
+                })),
+                wildMonkeys: wildMonkeys.map(wm => ({
+                    x: wm.x,
+                    y: wm.y,
+                    angle: wm.angle,
+                    speed: wm.speed,
+                    hp: wm.hp,
+                    maxHp: wm.maxHp,
+                    damage: wm.damage,
+                    aggro: Boolean(wm.aggro),
+                    friendlyLocked: Boolean(wm.friendlyLocked),
+                    nearPlayerTime: wm.nearPlayerTime || 0,
+                    sleepNearTime: wm.sleepNearTime || 0,
+                    nightAwakeChase: Boolean(wm.nightAwakeChase),
+                    scale: wm.scale || 1,
+                    isAdult: wm.isAdult !== false,
+                    growthTimer: wm.growthTimer || 0,
+                    poopTimer: wm.poopTimer || 18,
+                    forageCooldown: wm.forageCooldown || 10
+                })),
+                allyMonkeys: allyMonkeys.map(ally => ({
+                    x: ally.x,
+                    y: ally.y,
+                    angle: ally.angle,
+                    speed: ally.speed,
+                    hp: ally.hp,
+                    maxHp: ally.maxHp,
+                    damage: ally.damage,
+                    scale: ally.scale || 1,
+                    isAdult: ally.isAdult !== false,
+                    growthTimer: ally.growthTimer || 0,
+                    name: ally.name || 'Малыш',
+                    poopTimer: ally.poopTimer || 20,
+                    forageCooldown: ally.forageCooldown || 10
+                })),
+                toiletJoeState: {
+                    spawnedOnDay1: Boolean(toiletJoeState.spawnedOnDay1),
+                    spawnedOnDay3: Boolean(toiletJoeState.spawnedOnDay3),
+                    populationPolicyActive: Boolean(toiletJoeState.populationPolicyActive),
+                    lastCollectedDay: toiletJoeState.lastCollectedDay || 0,
+                    active: Boolean(toiletJoeState.active),
+                    phase: toiletJoeState.phase || 'idle',
+                    dialogIndex: toiletJoeState.dialogIndex || 0,
+                    dialogTimer: toiletJoeState.dialogTimer || 0,
+                    rulesActive: Boolean(toiletJoeState.rulesActive),
+                    slaveRulesActive: Boolean(toiletJoeState.slaveRulesActive),
+                    allowNearbyMonkeys: Boolean(toiletJoeState.allowNearbyMonkeys),
+                    maxChildrenLimit: Number.isFinite(toiletJoeState.maxChildrenLimit)
+                        ? toiletJoeState.maxChildrenLimit
+                        : -1,
+                    noFightingAllowed: Boolean(toiletJoeState.noFightingAllowed),
+                    ruleViolated: Boolean(toiletJoeState.ruleViolated),
+                    pendingPunishment: Boolean(toiletJoeState.pendingPunishment),
+                    punishMode: toiletJoeState.punishMode || 'rules',
+                    joe: toiletJoeState.joe ? {
+                        x: toiletJoeState.joe.x,
+                        y: toiletJoeState.joe.y,
+                        angle: toiletJoeState.joe.angle,
+                        speed: toiletJoeState.joe.speed,
+                        hp: toiletJoeState.joe.hp,
+                        maxHp: toiletJoeState.joe.maxHp,
+                        damage: toiletJoeState.joe.damage,
+                        scale: toiletJoeState.joe.scale,
+                        fleeing: Boolean(toiletJoeState.joe.fleeing),
+                        speechText: toiletJoeState.joe.speechText || '',
+                        speechTimer: toiletJoeState.joe.speechTimer || 0,
+                        label: toiletJoeState.joe.label || 'туалетный Джо'
+                    } : null,
+                    escorts: Array.isArray(toiletJoeState.escorts)
+                        ? toiletJoeState.escorts.map(esc => ({
+                            x: esc.x,
+                            y: esc.y,
+                            angle: esc.angle,
+                            speed: esc.speed,
+                            hp: esc.hp,
+                            maxHp: esc.maxHp,
+                            damage: esc.damage,
+                            scale: esc.scale
+                        }))
+                        : []
+                }
+            };
+        }
+
+        function saveGameToLocalStorage() {
+            if (isRestoringSave || !monkey) return;
+            try {
+                const payload = serializeWorldState();
+                if (!payload) return;
+                localStorage.setItem(SAVE_STORAGE_KEY, JSON.stringify(payload));
+            } catch (err) {
+                console.warn('Не удалось сохранить игру в localStorage:', err);
+            }
+        }
+
+        function loadGameFromLocalStorage() {
+            try {
+                const raw = localStorage.getItem(SAVE_STORAGE_KEY);
+                if (!raw) return false;
+                const data = JSON.parse(raw);
+                if (!data || !data.player) return false;
+
+                isRestoringSave = true;
+
+                if (typeof data.dayNightElapsed === 'number' && Number.isFinite(data.dayNightElapsed)) {
+                    dayNightElapsed = Math.max(0, data.dayNightElapsed);
+                }
+
+                monkey = {
+                    x: Math.max(40, Math.min(WORLD_WIDTH - 40, Number(data.player.x) || WORLD_WIDTH / 2)),
+                    y: Math.max(40, Math.min(WORLD_HEIGHT - 40, Number(data.player.y) || WORLD_HEIGHT / 2)),
+                    angle: Number(data.player.angle) || 0,
+                    speed: 225,
+                    walkCycle: 0,
+                    isMoving: false,
+                    hp: Math.max(1, Math.min(data.player.maxHp || 19, Number(data.player.hp) || 19)),
+                    maxHp: Number(data.player.maxHp) || 19,
+                    attackTimer: 0,
+                    attackCooldown: 0,
+                    hurtTimer: 0,
+                    scale: Number(data.player.scale) || 1
+                };
+
+                if (data.camera) {
+                    camera.x = typeof data.camera.x === 'number' ? data.camera.x : monkey.x;
+                    camera.y = typeof data.camera.y === 'number' ? data.camera.y : monkey.y;
+                    if (typeof data.camera.zoom === 'number') {
+                        camera.zoom = Math.max(camera.minZoom, Math.min(camera.maxZoom, data.camera.zoom));
+                    }
+                } else {
+                    camera.x = monkey.x;
+                    camera.y = monkey.y;
+                }
+
+                if (data.foodState) {
+                    foodState.value = Math.max(0, Math.min(foodState.max, Number(data.foodState.value ?? 100)));
+                    foodState.hungerTimer = Number(data.foodState.hungerTimer) || 0;
+                    foodState.regenTimer = Number(data.foodState.regenTimer) || 0;
+                    foodState.starveDamageTimer = Number(data.foodState.starveDamageTimer) || 0;
+                    foodState.timeSinceLastDamage = Number(data.foodState.timeSinceLastDamage ?? 999);
+                    foodState.selfBitesUsed = Number(data.foodState.selfBitesUsed) || 0;
+                    foodState.failedSelfBite = Boolean(data.foodState.failedSelfBite);
+                    foodState.starvingActive = Boolean(data.foodState.starvingActive) && foodState.value <= 0;
+                    foodState.starveProgress = Number(data.foodState.starveProgress ?? 35);
+                    if (foodState.starvingActive) {
+                        starvePanel.classList.add('visible');
+                    } else {
+                        starvePanel.classList.remove('visible');
+                    }
+                }
+
+                playerHit100PoopTriggered = Boolean(data.playerHit100PoopTriggered);
+
+                if (Array.isArray(data.bushesBerries)) {
+                    bushes.forEach((b, idx) => {
+                        if (typeof data.bushesBerries[idx] === 'number') {
+                            b.berries = Math.max(0, Math.min(3, data.bushesBerries[idx]));
+                        }
+                    });
+                }
+
+                poopPiles = Array.isArray(data.poopPiles)
+                    ? data.poopPiles.map(p => ({
+                        x: Number(p.x) || 0,
+                        y: Number(p.y) || 0,
+                        scale: Number(p.scale) || 1,
+                        life: Math.max(1, Number(p.life) || 30),
+                        maxLife: Number(p.maxLife) || 60,
+                        fromPlayer: Boolean(p.fromPlayer)
+                    }))
+                    : [];
+
+                if (Array.isArray(data.wildMonkeys)) {
+                    wildMonkeys = data.wildMonkeys.map(wm => ({
+                        x: Number(wm.x) || WORLD_WIDTH / 2,
+                        y: Number(wm.y) || WORLD_HEIGHT / 2,
+                        angle: Number(wm.angle) || 0,
+                        speed: Number(wm.speed) || 140,
+                        walkCycle: randomRange(0, Math.PI * 2),
+                        isMoving: false,
+                        hp: Math.max(1, Number(wm.hp) || 19),
+                        maxHp: Number(wm.maxHp) || 19,
+                        damage: Number(wm.damage) || 2,
+                        attackTimer: 0,
+                        attackCooldown: 0,
+                        hurtTimer: 0,
+                        wanderTimer: randomRange(1.0, 3.0),
+                        wanderAngle: randomRange(0, Math.PI * 2),
+                        aggro: Boolean(wm.aggro),
+                        targetAlly: null,
+                        friendlyLocked: Boolean(wm.friendlyLocked),
+                        nearPlayerTime: Number(wm.nearPlayerTime) || 0,
+                        sleepNearTime: Number(wm.sleepNearTime) || 0,
+                        nightAwakeChase: Boolean(wm.nightAwakeChase),
+                        scale: Number(wm.scale) || 1,
+                        isAdult: wm.isAdult !== false,
+                        growthTimer: Number(wm.growthTimer) || 0,
+                        remarkCooldown: randomRange(1.5, 5.5),
+                        speechText: '',
+                        speechTimer: 0,
+                        poopTimer: Number(wm.poopTimer) || randomRange(14, 30),
+                        forageCooldown: Number(wm.forageCooldown) || randomRange(5, 13),
+                        targetFood: null
+                    }));
+                }
+
+                if (Array.isArray(data.allyMonkeys)) {
+                    allyMonkeys = data.allyMonkeys.map(ally => ({
+                        x: Number(ally.x) || monkey.x + 24,
+                        y: Number(ally.y) || monkey.y + 24,
+                        angle: Number(ally.angle) || 0,
+                        speed: Number(ally.speed) || 205,
+                        walkCycle: randomRange(0, Math.PI * 2),
+                        isMoving: false,
+                        hp: Math.max(1, Number(ally.hp) || 15),
+                        maxHp: Number(ally.maxHp) || 15,
+                        damage: Number(ally.damage) || 1,
+                        attackTimer: 0,
+                        attackCooldown: 0,
+                        hurtTimer: 0,
+                        scale: Number(ally.scale) || 0.65,
+                        isAdult: ally.isAdult !== false,
+                        growthTimer: Number(ally.growthTimer) || 0,
+                        name: typeof ally.name === 'string' && ally.name.trim() ? ally.name : 'Малыш',
+                        parentRef: null,
+                        poopTimer: Number(ally.poopTimer) || randomRange(16, 32),
+                        forageCooldown: Number(ally.forageCooldown) || randomRange(6, 14),
+                        targetFood: null
+                    }));
+                }
+
+                if (data.toiletJoeState) {
+                    const tj = data.toiletJoeState;
+                    toiletJoeState.spawnedOnDay1 = Boolean(tj.spawnedOnDay1);
+                    toiletJoeState.spawnedOnDay3 = Boolean(tj.spawnedOnDay3);
+                    toiletJoeState.populationPolicyActive = Boolean(tj.populationPolicyActive);
+                    toiletJoeState.lastCollectedDay = Number(tj.lastCollectedDay) || 0;
+                    toiletJoeState.active = Boolean(tj.active);
+                    toiletJoeState.phase = tj.phase || 'idle';
+                    toiletJoeState.dialogIndex = Number(tj.dialogIndex) || 0;
+                    toiletJoeState.dialogTimer = Number(tj.dialogTimer) || 0;
+                    toiletJoeState.rulesActive = Boolean(tj.rulesActive);
+                    toiletJoeState.slaveRulesActive = Boolean(tj.slaveRulesActive);
+                    toiletJoeState.allowNearbyMonkeys = Boolean(tj.allowNearbyMonkeys);
+                    toiletJoeState.maxChildrenLimit = tj.maxChildrenLimit === -1 ? Infinity : (Number(tj.maxChildrenLimit) || 2);
+                    toiletJoeState.noFightingAllowed = Boolean(tj.noFightingAllowed);
+                    toiletJoeState.ruleViolated = Boolean(tj.ruleViolated);
+                    toiletJoeState.pendingPunishment = Boolean(tj.pendingPunishment);
+                    toiletJoeState.punishMode = tj.punishMode || 'rules';
+                    toiletJoeState.beatTimer = 0;
+                    toiletJoeState.capturedChildren = [];
+
+                    toiletJoeState.joe = tj.joe ? {
+                        x: Number(tj.joe.x) || monkey.x,
+                        y: Number(tj.joe.y) || monkey.y,
+                        angle: Number(tj.joe.angle) || Math.PI / 2,
+                        speed: Number(tj.joe.speed) || 88,
+                        walkCycle: 0,
+                        isMoving: false,
+                        hp: Math.max(1, Number(tj.joe.hp) || 100),
+                        maxHp: Number(tj.joe.maxHp) || 100,
+                        damage: Number(tj.joe.damage) || 1,
+                        attackTimer: 0,
+                        attackCooldown: 0,
+                        hurtTimer: 0,
+                        scale: Number(tj.joe.scale) || 1.65,
+                        isToiletJoe: true,
+                        fleeing: Boolean(tj.joe.fleeing),
+                        speechText: tj.joe.speechText || '',
+                        speechTimer: Number(tj.joe.speechTimer) || 0,
+                        label: tj.joe.label || 'туалетный Джо'
+                    } : null;
+
+                    toiletJoeState.escorts = Array.isArray(tj.escorts)
+                        ? tj.escorts.map(esc => ({
+                            x: Number(esc.x) || monkey.x,
+                            y: Number(esc.y) || monkey.y,
+                            angle: Number(esc.angle) || Math.PI / 2,
+                            speed: Number(esc.speed) || 88,
+                            walkCycle: randomRange(0, Math.PI * 2),
+                            isMoving: false,
+                            hp: Math.max(1, Number(esc.hp) || 40),
+                            maxHp: Number(esc.maxHp) || 40,
+                            damage: Number(esc.damage) || 1,
+                            attackTimer: 0,
+                            attackCooldown: 0,
+                            hurtTimer: 0,
+                            scale: Number(esc.scale) || 1.05,
+                            isJoeEscort: true
+                        }))
+                        : [];
+                }
+
+                isRestoringSave = false;
+                return true;
+            } catch (err) {
+                isRestoringSave = false;
+                console.warn('Ошибка загрузки сохранения из localStorage:', err);
+                return false;
+            }
+        }
+
         // Состояние Туалетного Джо и правил дней
         const toiletJoeState = {
             spawnedOnDay1: false,
@@ -4356,6 +4704,12 @@
                 updateAllyMonkeys(dt);
                 updateFloatingTexts(dt);
 
+                saveThrottleTimer += dt;
+                if (saveThrottleTimer >= 2.0) {
+                    saveThrottleTimer = 0;
+                    saveGameToLocalStorage();
+                }
+
                 ctx.clearRect(0, 0, canvas.width, canvas.height);
 
                 ctx.save();
@@ -4424,6 +4778,13 @@
 
         window.addEventListener('pointerdown', startForestSound, { passive: true });
         window.addEventListener('touchstart', startForestSound, { passive: true });
+        window.addEventListener('pagehide', saveGameToLocalStorage);
+        window.addEventListener('beforeunload', saveGameToLocalStorage);
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) {
+                saveGameToLocalStorage();
+            }
+        });
 
         window.addEventListener('mousemove', (e) => {
             if (!isDraggingMap) return;
@@ -4598,8 +4959,11 @@
             resizeCanvas();
             generateWorld();
             initAtmosphericMotes();
-            spawnMonkey();
-            spawnWildMonkeys();
+            const restored = loadGameFromLocalStorage();
+            if (!restored) {
+                spawnMonkey();
+                spawnWildMonkeys();
+            }
             updateDayHud();
             startForestSound();
             requestAnimationFrame(gameLoop);
