@@ -708,7 +708,7 @@
         </div>
     </div>
 
-    <!-- Модальное окно улучшения характеристик при заполнении шкалы EXP -->
+    <!-- Модальное окно улучшения характеристик при повышении уровня -->
     <div id="upgradeModal" class="upgrade-modal">
         <div class="upgrade-modal-card">
             <h3>⭐ Новый уровень!</h3>
@@ -1740,6 +1740,7 @@
         const toiletJoeState = {
             active: false,
             combatStarted: false,
+            packAttackJoe: false,
             defeatedPermanently: false,
             hasWorldCrystal: false,
             droppedCrystal: null,
@@ -1837,6 +1838,7 @@
 
             toiletJoeState.active = true;
             toiletJoeState.combatStarted = false;
+            toiletJoeState.packAttackJoe = false;
             toiletJoeState.phase = 'patrol';
             toiletJoeState.timer = 0;
             toiletJoeState.combatSpeechTimer = 2.0;
@@ -1878,6 +1880,73 @@
             syncJoeBossMusic();
         }
 
+        function resetJoeAndEscortsAfterPlayerDeath() {
+            toiletJoeState.packAttackJoe = false;
+            if (toiletJoeState.defeatedPermanently) {
+                updateBossHpHud();
+                syncJoeBossMusic();
+                return;
+            }
+
+            toiletJoeState.combatStarted = false;
+            toiletJoeState.phase = 'patrol';
+            toiletJoeState.currentAttack = null;
+            toiletJoeState.attackCooldown = 1.1;
+            refillJoeAttackQueue();
+
+            const joe = toiletJoeState.joe;
+            if (joe) {
+                joe.hp = joe.maxHp || 367;
+                joe.fallen = false;
+                joe.fallAngle = 0;
+                joe.hurtTimer = 0;
+                joe.attackTimer = 0;
+                joe.attackCooldown = 0;
+                joe.isMoving = false;
+                joe.speechText = '';
+                joe.speechTimer = 0;
+
+                if (monkey) {
+                    const awayAngle = Math.atan2(joe.y - monkey.y, joe.x - monkey.x);
+                    const safeAngle = Number.isFinite(awayAngle) ? awayAngle : randomRange(0, Math.PI * 2);
+                    const backPos = resolveObstacles(
+                        joe.x + Math.cos(safeAngle) * 180,
+                        joe.y + Math.sin(safeAngle) * 180,
+                        22
+                    );
+                    joe.x = backPos.x;
+                    joe.y = backPos.y;
+                    joe.wanderAngle = safeAngle;
+                    joe.angle = safeAngle;
+                }
+            }
+
+            if (Array.isArray(toiletJoeState.escorts)) {
+                toiletJoeState.escorts.forEach((esc, idx) => {
+                    if (!esc) return;
+                    esc.hp = esc.maxHp || 40;
+                    esc.hurtTimer = 0;
+                    esc.attackTimer = 0;
+                    esc.attackCooldown = randomRange(0.4, 1.0);
+                    esc.isMoving = false;
+                    if (joe) {
+                        const slotAngle = esc.slotAngle ?? (idx / 4) * Math.PI * 2;
+                        const ePos = resolveObstacles(
+                            joe.x + Math.cos(slotAngle) * 58,
+                            joe.y + Math.sin(slotAngle) * 58,
+                            16
+                        );
+                        esc.x = ePos.x;
+                        esc.y = ePos.y;
+                        esc.angle = slotAngle;
+                    }
+                });
+            }
+
+            updateBossHpHud();
+            syncJoeBossMusic();
+        }
+
         function triggerJoeFallAtOneHp() {
             const joe = toiletJoeState.joe;
             if (!joe || toiletJoeState.phase === 'defeated') return;
@@ -1889,6 +1958,7 @@
             joe.speechText = JOE_DEFEAT_LINE;
             joe.speechTimer = 2.6;
             toiletJoeState.currentAttack = null;
+            toiletJoeState.packAttackJoe = false;
             toiletJoeState.phase = 'defeated';
             toiletJoeState.timer = 2.4;
 
@@ -1912,6 +1982,10 @@
                 refillJoeAttackQueue();
                 startForestSound();
                 syncJoeBossMusic();
+            }
+
+            if (monkey && monkey.hp > 0) {
+                toiletJoeState.packAttackJoe = true;
             }
 
             joe.hurtTimer = 0.22;
@@ -2002,17 +2076,22 @@
                 }
             }
 
-            allyMonkeys.forEach((ally, idx) => {
-                if (!ally || ally.hp <= 0) return;
-                const key = 'ally_' + idx;
-                if (atk.hitIds.has(key)) return;
+            for (let i = allyMonkeys.length - 1; i >= 0; i--) {
+                const ally = allyMonkeys[i];
+                if (!ally || ally.hp <= 0) continue;
+                const key = 'ally_' + i;
+                if (atk.hitIds.has(key)) continue;
                 if (distToLine(ally.x, ally.y) <= halfW + 16) {
                     atk.hitIds.add(key);
                     ally.hp = Math.max(0, ally.hp - 10);
                     ally.hurtTimer = 0.25;
                     spawnFloatingText(ally.x, ally.y - 24, '-10', '#ff5252', 15);
+                    if (ally.hp <= 0) {
+                        spawnFloatingText(ally.x, ally.y - 16, '💀', '#ffffff', 24);
+                        allyMonkeys.splice(i, 1);
+                    }
                 }
-            });
+            }
         }
 
         function applyJoeJumpCircleDamage(tx, ty, radius) {
@@ -2038,14 +2117,19 @@
                 }
             }
 
-            allyMonkeys.forEach((ally) => {
-                if (!ally || ally.hp <= 0) return;
+            for (let i = allyMonkeys.length - 1; i >= 0; i--) {
+                const ally = allyMonkeys[i];
+                if (!ally || ally.hp <= 0) continue;
                 if (Math.hypot(ally.x - tx, ally.y - ty) <= radius + 16) {
                     ally.hp = Math.max(0, ally.hp - 10);
                     ally.hurtTimer = 0.25;
                     spawnFloatingText(ally.x, ally.y - 24, '-10', '#ff5252', 15);
+                    if (ally.hp <= 0) {
+                        spawnFloatingText(ally.x, ally.y - 16, '💀', '#ffffff', 24);
+                        allyMonkeys.splice(i, 1);
+                    }
                 }
-            });
+            }
         }
 
         function updateToiletJoeSystem(dt, time = 0) {
@@ -2076,6 +2160,7 @@
 
             if (toiletJoeState.defeatedPermanently) {
                 toiletJoeState.active = false;
+                toiletJoeState.packAttackJoe = false;
                 toiletJoeState.joe = null;
                 toiletJoeState.escorts = [];
                 updateBossHpHud();
@@ -2118,6 +2203,7 @@
                     };
                     toiletJoeState.active = false;
                     toiletJoeState.combatStarted = false;
+                    toiletJoeState.packAttackJoe = false;
                     toiletJoeState.defeatedPermanently = true;
                     toiletJoeState.currentAttack = null;
                     toiletJoeState.joe = null;
@@ -2130,6 +2216,7 @@
             }
 
             if (!monkey || monkey.hp <= 0) {
+                toiletJoeState.packAttackJoe = false;
                 joe.isMoving = false;
                 syncJoeBossMusic();
                 return;
@@ -2669,6 +2756,13 @@
             for (let i = 0; i < TARGET_WILD_MONKEYS; i++) {
                 wildMonkeys.push(createWildMonkey(false));
             }
+        }
+
+        function topUpWildMonkeysOnRevive() {
+            while (wildMonkeys.length < TARGET_WILD_MONKEYS) {
+                wildMonkeys.push(createWildMonkey(false));
+            }
+            wildRespawnTimer = 0;
         }
 
         function updateAtmosphericMotes(dt) {
@@ -3703,7 +3797,9 @@
             spawnFloatingText(monkey.x, monkey.y - 28, `-${amount}`, '#ff1744', 18);
 
             if (monkey.hp <= 0) {
+                toiletJoeState.packAttackJoe = false;
                 spawnFloatingText(monkey.x, monkey.y - 16, '💀', '#ffffff', 30);
+                resetJoeAndEscortsAfterPlayerDeath();
                 setTimeout(() => {
                     foodState.value = 100;
                     foodState.selfBitesUsed = 0;
@@ -3713,6 +3809,8 @@
                     playerHit100PoopTriggered = false;
                     starvePanel.classList.remove('visible');
                     spawnMonkey();
+                    topUpWildMonkeysOnRevive();
+                    resetJoeAndEscortsAfterPlayerDeath();
                 }, 1400);
             }
         }
@@ -4147,8 +4245,24 @@
         function updateAllyMonkeys(dt) {
             if (!monkey) return;
 
+            if (monkey.hp <= 0) {
+                toiletJoeState.packAttackJoe = false;
+            }
+
+            const canAttackJoeCamp = Boolean(
+                monkey.hp > 0 &&
+                toiletJoeState.active &&
+                toiletJoeState.packAttackJoe &&
+                toiletJoeState.phase !== 'defeated'
+            );
+
             for (let i = allyMonkeys.length - 1; i >= 0; i--) {
                 const ally = allyMonkeys[i];
+                if (!ally || ally.hp <= 0) {
+                    allyMonkeys.splice(i, 1);
+                    continue;
+                }
+
                 if (ally.attackTimer > 0) ally.attackTimer = Math.max(0, ally.attackTimer - dt);
                 if (ally.attackCooldown > 0) ally.attackCooldown = Math.max(0, ally.attackCooldown - dt);
                 if (ally.hurtTimer > 0) ally.hurtTimer = Math.max(0, ally.hurtTimer - dt);
@@ -4201,7 +4315,7 @@
                         ally.maxHp = 20;
                         ally.hp = 20;
                         ally.damage = 2;
-                        spawnFloatingText(ally.x, ally.y - 26, '✨ Вырос!', '#c5e1a5', 16);
+                        spawnFloatingText(ally.x, ally.y - 26, '✨ Выросла!', '#c5e1a5', 16);
                     }
                 }
 
@@ -4214,6 +4328,23 @@
                     if (d < nearestEnemyDist) {
                         nearestEnemyDist = d;
                         targetEnemy = wm;
+                    }
+                }
+
+                let targetJoeCamp = null;
+                if (!targetEnemy && canAttackJoeCamp) {
+                    let bestCampDist = Infinity;
+                    for (const esc of toiletJoeState.escorts) {
+                        if (!esc || esc.hp <= 0) continue;
+                        const d = Math.hypot(esc.x - ally.x, esc.y - ally.y);
+                        if (d < bestCampDist) {
+                            bestCampDist = d;
+                            targetJoeCamp = { kind: 'escort', entity: esc, reach: 38 };
+                        }
+                    }
+                    if (!targetJoeCamp && toiletJoeState.joe && toiletJoeState.joe.hp > 1 && !toiletJoeState.joe.fallen) {
+                        const dJoe = Math.hypot(toiletJoeState.joe.x - ally.x, toiletJoeState.joe.y - ally.y);
+                        targetJoeCamp = { kind: 'joe', entity: toiletJoeState.joe, reach: 52 };
                     }
                 }
 
@@ -4250,6 +4381,41 @@
                                 spawnFloatingText(targetEnemy.x, targetEnemy.y - 16, '💀', '#ffffff', 26);
                                 wildMonkeys.splice(idx, 1);
                                 grantPlayerXp(10, 'макака');
+                            }
+                        }
+                    }
+                } else if (targetJoeCamp) {
+                    ally.targetFood = null;
+                    const ent = targetJoeCamp.entity;
+                    const dx = ent.x - ally.x;
+                    const dy = ent.y - ally.y;
+                    const dist = Math.hypot(dx, dy);
+                    if (dist > targetJoeCamp.reach) {
+                        const nextPos = resolveObstacles(
+                            ally.x + (dx / dist) * ally.speed * dt,
+                            ally.y + (dy / dist) * ally.speed * dt,
+                            14
+                        );
+                        ally.x = nextPos.x;
+                        ally.y = nextPos.y;
+                        ally.angle = Math.atan2(dy, dx);
+                        ally.isMoving = true;
+                        ally.walkCycle += dt * 13;
+                    } else {
+                        ally.isMoving = false;
+                        ally.angle = Math.atan2(dy, dx);
+                        if (ally.attackCooldown <= 0) {
+                            ally.attackTimer = 0.22;
+                            ally.attackCooldown = 0.85;
+                            if (targetJoeCamp.kind === 'joe') {
+                                damageToiletJoe(ally.damage);
+                            } else {
+                                ent.hp = Math.max(0, ent.hp - ally.damage);
+                                ent.hurtTimer = 0.22;
+                                spawnFloatingText(ent.x, ent.y - 24, `-${ally.damage}`, '#ffcc80', 15);
+                                if (ent.hp <= 0) {
+                                    spawnFloatingText(ent.x, ent.y - 16, '💀', '#ffffff', 22);
+                                }
                             }
                         }
                     }
