@@ -634,6 +634,10 @@
                     <span>🍗 Меньше трат еды</span>
                     <span id="upgFoodVal" class="upgrade-option-bonus">+3% (0%)</span>
                 </button>
+                <button id="upgXpBtn" class="upgrade-option-btn" type="button">
+                    <span>⚡ Больше EXP со всего</span>
+                    <span id="upgXpVal" class="upgrade-option-bonus">+8% (0%)</span>
+                </button>
             </div>
         </div>
     </div>
@@ -687,6 +691,8 @@
         const upgDamageVal = document.getElementById('upgDamageVal');
         const upgRegenVal = document.getElementById('upgRegenVal');
         const upgFoodVal = document.getElementById('upgFoodVal');
+        const upgXpBtn = document.getElementById('upgXpBtn');
+        const upgXpVal = document.getElementById('upgXpVal');
         const lowHpOverlay = document.getElementById('lowHpOverlay');
         const panicThoughtsLayer = document.getElementById('panicThoughtsLayer');
         const dayNightOverlay = document.getElementById('dayNightOverlay');
@@ -961,7 +967,8 @@
                 hp: 0,
                 damage: 0,
                 regen: 0,
-                foodCost: 0
+                foodCost: 0,
+                xpGain: 0
             }
         };
 
@@ -984,6 +991,15 @@
             return Math.max(0.2, Math.pow(0.97, playerProgress.upgrades.foodCost));
         }
 
+        function getXpGainMultiplier() {
+            return 1 + (playerProgress.upgrades.xpGain || 0) * 0.08;
+        }
+
+        function getScaledSourceXp(baseAmount) {
+            const mult = getXpGainMultiplier();
+            return Math.round(baseAmount * mult * 10) / 10;
+        }
+
         function updateXpHud() {
             if (xpLevelText) {
                 xpLevelText.textContent = `LV ${playerProgress.level}`;
@@ -999,6 +1015,7 @@
             if (upgDamageVal) upgDamageVal.textContent = `+3% (${playerProgress.upgrades.damage * 3}%)`;
             if (upgRegenVal) upgRegenVal.textContent = `+3% (${playerProgress.upgrades.regen * 3}%)`;
             if (upgFoodVal) upgFoodVal.textContent = `+3% (${playerProgress.upgrades.foodCost * 3}%)`;
+            if (upgXpVal) upgXpVal.textContent = `+8% (${(playerProgress.upgrades.xpGain || 0) * 8}%)`;
         }
 
         function openUpgradeModalIfNeeded() {
@@ -1011,75 +1028,81 @@
             }
         }
 
-        function grantPlayerXp(amount, sourceLabel = '') {
-            if (!monkey || monkey.hp <= 0 || amount <= 0) return;
-            playerProgress.xp += amount;
-            spawnFloatingText(
-                monkey.x,
-                monkey.y - 38,
-                `+${amount} EXP${sourceLabel ? ` (${sourceLabel})` : ''}`,
-                '#81d4fa',
-                14
-            );
-
-            while (playerProgress.xp >= playerProgress.xpToNext) {
-                playerProgress.xp -= playerProgress.xpToNext;
-                playerProgress.level += 1;
-                playerProgress.xpToNext = Math.round(100 * Math.pow(1.05, playerProgress.level - 1) * 100) / 100;
-                playerProgress.pendingUpgrades += 1;
-                spawnFloatingText(monkey.x, monkey.y - 52, `⭐ Уровень ${playerProgress.level}!`, '#4fc3f7', 17);
-            }
-
-            updateXpHud();
-            openUpgradeModalIfNeeded();
-        }
-
-        function applyStatUpgrade(statKey) {
-            if (playerProgress.pendingUpgrades <= 0) {
-                if (upgradeModal) upgradeModal.classList.remove('open');
-                return;
-            }
-
-            const prevMaxHp = getPlayerMaxHp();
-            playerProgress.upgrades[statKey] = (playerProgress.upgrades[statKey] || 0) + 1;
-            playerProgress.pendingUpgrades = Math.max(0, playerProgress.pendingUpgrades - 1);
-
-            if (statKey === 'hp' && monkey) {
-                const newMaxHp = getPlayerMaxHp();
-                const hpGain = Math.max(0.5, newMaxHp - prevMaxHp);
-                monkey.maxHp = newMaxHp;
-                monkey.hp = Math.min(monkey.maxHp, Math.round((monkey.hp + hpGain) * 10) / 10);
-            }
-
-            if (monkey) {
-                const names = {
-                    hp: 'Макс. HP +3%',
-                    damage: 'Урон +3%',
-                    regen: 'Восст. HP +3%',
-                    foodCost: 'Экономия еды +3%'
-                };
-                spawnFloatingText(monkey.x, monkey.y - 34, `✨ ${names[statKey] || '+3%'}`, '#81d4fa', 16);
-            }
-
-            updateXpHud();
-            openUpgradeModalIfNeeded();
-            saveGameToLocalStorage();
-        }
-
-        if (upgHpBtn) upgHpBtn.addEventListener('click', () => applyStatUpgrade('hp'));
-        if (upgDamageBtn) upgDamageBtn.addEventListener('click', () => applyStatUpgrade('damage'));
-        if (upgRegenBtn) upgRegenBtn.addEventListener('click', () => applyStatUpgrade('regen'));
-        if (upgFoodBtn) upgFoodBtn.addEventListener('click', () => applyStatUpgrade('foodCost'));
-
-        const SAVE_STORAGE_KEY = 'mobile_monkey_world_save_v1';
+        const SAVE_STORAGE_KEY = 'mobile_monkey_world_save_v2';
+        const LEGACY_SAVE_KEYS = ['mobile_monkey_world_save_v2', 'mobile_monkey_world_save_v1'];
+        const SAVE_SCHEMA_VERSION = 2;
         let saveThrottleTimer = 0;
         let isRestoringSave = false;
+
+        function readSavedPayloadFromStorage() {
+            for (const key of LEGACY_SAVE_KEYS) {
+                try {
+                    const raw = localStorage.getItem(key);
+                    if (raw) {
+                        const parsed = JSON.parse(raw);
+                        if (parsed && parsed.player) {
+                            return { data: parsed, sourceKey: key };
+                        }
+                    }
+                } catch (err) {
+                    console.warn(`Не удалось прочитать ключ сохранения ${key}:`, err);
+                }
+            }
+
+            try {
+                for (let i = 0; i < localStorage.length; i++) {
+                    const k = localStorage.key(i);
+                    if (!k || !k.includes('monkey_world_save')) continue;
+                    const raw = localStorage.getItem(k);
+                    if (!raw) continue;
+                    const parsed = JSON.parse(raw);
+                    if (parsed && parsed.player) {
+                        return { data: parsed, sourceKey: k };
+                    }
+                }
+            } catch (err) {
+                console.warn('Ошибка резервного поиска сохранений:', err);
+            }
+
+            return null;
+        }
+
+        function migrateSaveData(rawData) {
+            const data = rawData && typeof rawData === 'object' ? { ...rawData } : {};
+            const ver = Number(data.version) || 1;
+
+            if (ver < 2) {
+                data.version = SAVE_SCHEMA_VERSION;
+                data.playerProgress = {
+                    level: Math.max(1, Number(data.playerProgress?.level) || 1),
+                    xp: Math.max(0, Number(data.playerProgress?.xp) || 0),
+                    xpToNext: Math.max(20, Number(data.playerProgress?.xpToNext) || 100),
+                    pendingUpgrades: Math.max(0, Number(data.playerProgress?.pendingUpgrades) || 0),
+                    upgrades: {
+                        hp: Math.max(0, Number(data.playerProgress?.upgrades?.hp) || 0),
+                        damage: Math.max(0, Number(data.playerProgress?.upgrades?.damage) || 0),
+                        regen: Math.max(0, Number(data.playerProgress?.upgrades?.regen) || 0),
+                        foodCost: Math.max(0, Number(data.playerProgress?.upgrades?.foodCost) || 0),
+                        xpGain: Math.max(0, Number(data.playerProgress?.upgrades?.xpGain) || 0)
+                    }
+                };
+                data.toiletJoeState = {
+                    ...(data.toiletJoeState || {}),
+                    maxChildrenLimit:
+                        data.toiletJoeState?.maxChildrenLimit === -1 || data.toiletJoeState?.populationPolicyActive
+                            ? -1
+                            : (Number(data.toiletJoeState?.maxChildrenLimit) || 2)
+                };
+            }
+
+            return data;
+        }
 
         function serializeWorldState() {
             if (!monkey) return null;
 
             return {
-                version: 1,
+                version: SAVE_SCHEMA_VERSION,
                 savedAt: Date.now(),
                 dayNightElapsed,
                 camera: {
@@ -1171,9 +1194,9 @@
                     rulesActive: Boolean(toiletJoeState.rulesActive),
                     slaveRulesActive: Boolean(toiletJoeState.slaveRulesActive),
                     allowNearbyMonkeys: Boolean(toiletJoeState.allowNearbyMonkeys),
-                    maxChildrenLimit: Number.isFinite(toiletJoeState.maxChildrenLimit)
-                        ? toiletJoeState.maxChildrenLimit
-                        : -1,
+                    maxChildrenLimit: (!Number.isFinite(toiletJoeState.maxChildrenLimit) || toiletJoeState.maxChildrenLimit === -1)
+                        ? -1
+                        : (Number(toiletJoeState.maxChildrenLimit) || 2),
                     noFightingAllowed: Boolean(toiletJoeState.noFightingAllowed),
                     ruleViolated: Boolean(toiletJoeState.ruleViolated),
                     pendingPunishment: Boolean(toiletJoeState.pendingPunishment),
@@ -1221,10 +1244,9 @@
 
         function loadGameFromLocalStorage() {
             try {
-                const raw = localStorage.getItem(SAVE_STORAGE_KEY);
-                if (!raw) return false;
-                const data = JSON.parse(raw);
-                if (!data || !data.player) return false;
+                const found = readSavedPayloadFromStorage();
+                if (!found || !found.data || !found.data.player) return false;
+                const data = migrateSaveData(found.data);
 
                 isRestoringSave = true;
 
@@ -1242,6 +1264,7 @@
                         playerProgress.upgrades.damage = Math.max(0, Number(data.playerProgress.upgrades.damage) || 0);
                         playerProgress.upgrades.regen = Math.max(0, Number(data.playerProgress.upgrades.regen) || 0);
                         playerProgress.upgrades.foodCost = Math.max(0, Number(data.playerProgress.upgrades.foodCost) || 0);
+                        playerProgress.upgrades.xpGain = Math.max(0, Number(data.playerProgress.upgrades.xpGain) || 0);
                     }
                 }
 
@@ -1382,9 +1405,9 @@
                     toiletJoeState.dialogIndex = Number(tj.dialogIndex) || 0;
                     toiletJoeState.dialogTimer = Number(tj.dialogTimer) || 0;
                     toiletJoeState.rulesActive = Boolean(tj.rulesActive);
-                    toiletJoeState.slaveRulesActive = Boolean(tj.slaveRulesActive);
-                    toiletJoeState.allowNearbyMonkeys = Boolean(tj.allowNearbyMonkeys);
-                    toiletJoeState.maxChildrenLimit = tj.maxChildrenLimit === -1 ? Infinity : (Number(tj.maxChildrenLimit) || 2);
+                    toiletJoeState.maxChildrenLimit = (tj.maxChildrenLimit === -1 || tj.maxChildrenLimit === null || !Number.isFinite(Number(tj.maxChildrenLimit)))
+                        ? Infinity
+                        : (Number(tj.maxChildrenLimit) || 2);
                     toiletJoeState.noFightingAllowed = Boolean(tj.noFightingAllowed);
                     toiletJoeState.ruleViolated = Boolean(tj.ruleViolated);
                     toiletJoeState.pendingPunishment = Boolean(tj.pendingPunishment);
@@ -1434,6 +1457,9 @@
                 }
 
                 isRestoringSave = false;
+                if (found.sourceKey !== SAVE_STORAGE_KEY) {
+                    saveGameToLocalStorage();
+                }
                 return true;
             } catch (err) {
                 isRestoringSave = false;
