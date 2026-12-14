@@ -744,7 +744,6 @@
         const routedAudioElements = new WeakSet();
 
         function getCaveDampMultiplier() {
-            // При нахождении в пещере звук приглушается на 70% от 100% (остаётся 0.30)
             return Math.max(0.3, 1.0 - caveOverlayAlpha * 0.7);
         }
 
@@ -1438,19 +1437,19 @@
                         attackCooldown: 0,
                         hurtTimer: 0,
                         scale: Number(ally.scale) || 0.65,
-                    isAdult: ally.isAdult !== false,
-                    growthTimer: Number(ally.growthTimer) || 0,
-                    name: typeof ally.name === 'string' && ally.name.trim() ? ally.name : 'Малыш',
-                    parentRef: null,
-                    food: Math.max(0, Math.min(100, Number(ally.food ?? 100))),
-                    maxFood: 100,
-                    hungerTimer: Number(ally.hungerTimer) || 0,
-                    regenTimer: Number(ally.regenTimer) || 0,
-                    poopTimer: Number(ally.poopTimer) || randomRange(16, 32),
-                    forageCooldown: Number(ally.forageCooldown) || randomRange(4, 10),
-                    targetFood: null
-                }));
-            }
+                        isAdult: ally.isAdult !== false,
+                        growthTimer: Number(ally.growthTimer) || 0,
+                        name: typeof ally.name === 'string' && ally.name.trim() ? ally.name : 'Малыш',
+                        parentRef: null,
+                        food: Math.max(0, Math.min(100, Number(ally.food ?? 100))),
+                        maxFood: 100,
+                        hungerTimer: Number(ally.hungerTimer) || 0,
+                        regenTimer: Number(ally.regenTimer) || 0,
+                        poopTimer: Number(ally.poopTimer) || randomRange(16, 32),
+                        forageCooldown: Number(ally.forageCooldown) || randomRange(4, 10),
+                        targetFood: null
+                    }));
+                }
 
                 if (data.toiletJoeState) {
                     const tj = data.toiletJoeState;
@@ -1569,9 +1568,8 @@
         ];
 
         const JOE_POPULATION_LINES = [
-            'У нас проблемы с населением, нужно больше детей.',
-            'Каждый день я буду приходить и забирать у тебя 2 дитя. Не справишься — будем ляскать.',
-            'Только попробуй что-то замыслить!'
+            'С 5-го дня запрет на детей снят — заводи сколько хочешь!',
+            'Можешь растить любую стаю, больше я за лишних детей не приду.'
         ];
 
         const JOE_PUNISH_START_LINES = [
@@ -1768,40 +1766,6 @@
             spawnFloatingText(monkey.x, monkey.y - 38, '🦍 Полдень 5 дня: идёт туалетный Джо!', '#ffe082', 17);
         }
 
-        function startDailyPopulationLevy(dayNum) {
-            if (!monkey || monkey.hp <= 0) return;
-            toiletJoeState.lastCollectedDay = dayNum;
-
-            // Забираем у игрока до 2 детей
-            const taken = [];
-            for (let i = 0; i < 2 && allyMonkeys.length > 0; i++) {
-                const child = allyMonkeys.pop();
-                if (child) taken.push(child);
-            }
-            toiletJoeState.capturedChildren = taken;
-
-            if (taken.length < 2) {
-                // Не справился с нормой (меньше 2 детей) — Джо и брадки идут ляскать
-                toiletJoeState.ruleViolated = true;
-                toiletJoeState.pendingPunishment = true;
-                toiletJoeState.punishMode = 'levy_short';
-                startJoePunishmentSequence();
-            } else {
-                // Справился — Джо и брадки приходят и забирают 2 дитя
-                toiletJoeState.active = true;
-                toiletJoeState.phase = 'pop_entering';
-                toiletJoeState.dialogIndex = 1;
-                toiletJoeState.dialogTimer = 0;
-                const origin = getOffscreenEdgeSpawnNearPlayer(0, 0);
-                toiletJoeState.joe = createJoeEntity(origin.x, origin.y, 92);
-                toiletJoeState.escorts = [
-                    createJoeEscort(origin.x - 68, origin.y - 12, 92),
-                    createJoeEscort(origin.x + 68, origin.y - 12, 92)
-                ];
-                spawnFloatingText(monkey.x, monkey.y - 38, '👶 Джо и брадки забрали 2 дитя!', '#ffe082', 16);
-            }
-        }
-
         function startJoePunishmentSequence() {
             if (!monkey || monkey.hp <= 0) return;
             toiletJoeState.active = true;
@@ -1827,7 +1791,6 @@
             if (!target || target.hp <= 0) return false;
             const nextHp = target.hp - amount;
 
-            // Туалетный Джо не умирает: падает до 1 HP и убегает с репликой "Я оторву тебе яйца"
             if (target.isToiletJoe && nextHp <= 1) {
                 target.hp = 1;
                 target.hurtTimer = 0.25;
@@ -1935,6 +1898,16 @@
                 toiletJoeState.allowNearbyMonkeys = true;
             }
 
+            // Начиная с 5-го дня запрет на количество детей снят — можно иметь сколько угодно детей
+            if (currentDay >= 5) {
+                toiletJoeState.maxChildrenLimit = Infinity;
+                toiletJoeState.ruleViolated = false;
+                toiletJoeState.pendingPunishment = false;
+                if (toiletJoeState.punishMode === 'overchild' || toiletJoeState.punishMode === 'levy_short') {
+                    toiletJoeState.punishMode = 'rules';
+                }
+            }
+
             // 1 день в обед приходит туалетный Джо
             if (!toiletJoeState.spawnedOnDay1 && currentDay >= 1 && isNoonOrLater) {
                 startDayOneJoeArrival();
@@ -1945,20 +1918,9 @@
                 startDayThreeSlaveJoeArrival();
             }
 
-            // 5 день в обед приходит туалетный Джо и объявляет правило населения (2 дитя в день)
+            // 5 день в обед приходит туалетный Джо и снимает ограничение на детей
             if (!toiletJoeState.populationPolicyActive && currentDay >= 5 && isNoonOrLater && !toiletJoeState.active) {
                 startDayFivePopulationJoeArrival();
-            }
-
-            // Начиная с 6 дня каждый день в обед Джо приходит забирать 2 дитя
-            if (
-                toiletJoeState.populationPolicyActive &&
-                currentDay > 5 &&
-                currentDay > toiletJoeState.lastCollectedDay &&
-                isNoonOrLater &&
-                !toiletJoeState.active
-            ) {
-                startDailyPopulationLevy(currentDay);
             }
 
             // Проверка нарушения правил, когда правила активны
@@ -1975,7 +1937,7 @@
                     }
                 }
 
-                if (!toiletJoeState.ruleViolated && allyMonkeys.length > toiletJoeState.maxChildrenLimit) {
+                if (!toiletJoeState.ruleViolated && currentDay < 5 && allyMonkeys.length > toiletJoeState.maxChildrenLimit) {
                     toiletJoeState.ruleViolated = true;
                     toiletJoeState.pendingPunishment = true;
                     toiletJoeState.punishMode = 'overchild';
@@ -2098,9 +2060,8 @@
                         toiletJoeState.rulesActive = true;
                         toiletJoeState.slaveRulesActive = true;
                         toiletJoeState.allowNearbyMonkeys = true;
-                        toiletJoeState.maxChildrenLimit = 2;
+                        toiletJoeState.maxChildrenLimit = currentDay >= 5 ? Infinity : 2;
                         toiletJoeState.noFightingAllowed = true;
-                        // Запрет на бананы остаётся в силе: за них Джо наказывает
                         toiletJoeState.ruleViolated = false;
                         toiletJoeState.pendingPunishment = false;
                         makeJoeGroupLeave('leaving');
@@ -2119,7 +2080,11 @@
                     toiletJoeState.dialogIndex += 1;
                     if (toiletJoeState.dialogIndex >= JOE_POPULATION_LINES.length) {
                         toiletJoeState.maxChildrenLimit = Infinity;
-                        toiletJoeState.lastCollectedDay = Math.max(toiletJoeState.lastCollectedDay, currentDay);
+                        toiletJoeState.ruleViolated = false;
+                        toiletJoeState.pendingPunishment = false;
+                        if (toiletJoeState.punishMode === 'overchild') {
+                            toiletJoeState.punishMode = 'rules';
+                        }
                         makeJoeGroupLeave('leaving');
                     }
                 }
@@ -2255,7 +2220,7 @@
                 toiletJoeState.dialogTimer += dt;
                 if (toiletJoeState.dialogTimer >= toiletJoeState.dialogDuration) {
                     toiletJoeState.dialogTimer = 0;
-                    if (toiletJoeState.punishMode === 'overchild') {
+                    if (toiletJoeState.punishMode === 'overchild' && getCurrentDayNumber() < 5) {
                         const removedCount = Math.max(0, allyMonkeys.length - 2);
                         while (allyMonkeys.length > 2) {
                             allyMonkeys.pop();
@@ -3485,7 +3450,7 @@
                 allyMonkeys.push(baby);
                 pendingBabyMonkey = baby;
 
-                if (allyMonkeys.length > 2) {
+                if (getCurrentDayNumber() < 5 && allyMonkeys.length > 2) {
                     toiletJoeState.ruleViolated = true;
                     toiletJoeState.pendingPunishment = true;
                     toiletJoeState.punishMode = 'overchild';
@@ -3524,16 +3489,11 @@
             monkey.attackTimer = 0.25;
             monkey.attackCooldown = 0.42;
 
-            if (toiletJoeState.noFightingAllowed && toiletJoeState.rulesActive && !toiletJoeState.ruleViolated) {
-                toiletJoeState.ruleViolated = true;
-                toiletJoeState.pendingPunishment = true;
-                toiletJoeState.punishMode = 'rules';
-                spawnFloatingText(monkey.x, monkey.y - 32, 'Правило нарушено: драться нельзя!', '#ff5252', 15);
-            }
-
             const hitRange = 64;
             const playerDmg = getPlayerDamage();
             const dmgText = `-${Number.isInteger(playerDmg) ? playerDmg : playerDmg.toFixed(2)}`;
+            let hitSelfDefenseProvokedMonkey = false;
+            let hitNonProvokedMonkey = false;
 
             if (toiletJoeState.active) {
                 if (toiletJoeState.joe && Math.hypot(toiletJoeState.joe.x - monkey.x, toiletJoeState.joe.y - monkey.y) <= hitRange + 14) {
@@ -3551,6 +3511,15 @@
                 const wm = wildMonkeys[i];
                 const dist = Math.hypot(wm.x - monkey.x, wm.y - monkey.y);
                 if (dist <= hitRange) {
+                    const wasProvokedByAttackingPlayerOrChild = Boolean(
+                        wm.aggro || wm.nightAwakeChase || (wm.targetAlly && allyMonkeys.includes(wm.targetAlly))
+                    );
+                    if (wasProvokedByAttackingPlayerOrChild) {
+                        hitSelfDefenseProvokedMonkey = true;
+                    } else {
+                        hitNonProvokedMonkey = true;
+                    }
+
                     wm.hp -= playerDmg;
                     wm.hurtTimer = 0.22;
                     wm.aggro = true;
@@ -3565,6 +3534,18 @@
                         grantPlayerXp(10, 'макака');
                     }
                 }
+            }
+
+            if (
+                toiletJoeState.noFightingAllowed &&
+                toiletJoeState.rulesActive &&
+                !toiletJoeState.ruleViolated &&
+                (hitNonProvokedMonkey || !hitSelfDefenseProvokedMonkey)
+            ) {
+                toiletJoeState.ruleViolated = true;
+                toiletJoeState.pendingPunishment = true;
+                toiletJoeState.punishMode = 'rules';
+                spawnFloatingText(monkey.x, monkey.y - 32, 'Правило нарушено: драться нельзя!', '#ff5252', 15);
             }
         }
 
@@ -3746,7 +3727,6 @@
 
             const nightNow = isNightTime();
 
-            // Ночью все обезьяны на карте спят: не какают, не едят, не показывают обычных диалогов
             if (nightNow) {
                 wm.targetFood = null;
                 wm.targetAlly = null;
@@ -3790,7 +3770,6 @@
                     return;
                 }
 
-                // Спящая обезьяна: если игрок стоит рядом 10 секунд — встаёт, ругается и бьёт
                 wm.isMoving = false;
                 wm.aggro = false;
                 if (monkey && monkey.hp > 0 && Math.hypot(monkey.x - wm.x, monkey.y - wm.y) <= 125) {
@@ -3870,7 +3849,6 @@
                 }
             }
 
-            // Если ребёнок игрока ударил эту обезьяну — дикая обезьяна может бить ребёнка в ответ
             if (wm.targetAlly && allyMonkeys.includes(wm.targetAlly) && wm.targetAlly.hp > 0) {
                 const child = wm.targetAlly;
                 const dx = child.x - wm.x;
@@ -4019,6 +3997,26 @@
             }
         }
 
+        function getFormationSlotBehindPlayer(index, totalCount) {
+            const backX = -Math.cos(monkey.angle);
+            const backY = -Math.sin(monkey.angle);
+            const rightX = -backY;
+            const rightY = backX;
+
+            const rowIndex = Math.floor(index / 2);
+            const isRightSide = index % 2 === 1;
+            const sideSign = isRightSide ? 1 : -1;
+
+            const backDist = 54 + rowIndex * 34;
+            const lateralDist = sideSign * (28 + (rowIndex % 2) * 14);
+
+            const spreadFactor = totalCount > 1 ? 1 : 0.7;
+            return {
+                x: monkey.x + backX * backDist + rightX * lateralDist * spreadFactor,
+                y: monkey.y + backY * backDist + rightY * lateralDist * spreadFactor
+            };
+        }
+
         function updateAllyMonkeys(dt) {
             if (!monkey) return;
 
@@ -4039,7 +4037,6 @@
                     continue;
                 }
 
-                // Постепенный расход сытости и восстановление HP как у игрока
                 if (ally.food > 0) {
                     ally.hungerTimer += dt;
                     if (ally.hungerTimer >= 2.0) {
@@ -4130,7 +4127,6 @@
                         }
                     }
                 } else {
-                    // Вне боя стая активно бегает и ищет еду (особенно когда еды меньше 90)
                     if (!ally.targetFood && ally.food < 90) {
                         ally.forageCooldown = (ally.forageCooldown ?? randomRange(3, 8)) - dt;
                         if (ally.forageCooldown <= 0) {
@@ -4184,22 +4180,54 @@
                             }
                         }
                     } else {
-                        const dx = monkey.x - ally.x;
-                        const dy = monkey.y - ally.y;
+                        const slot = getFormationSlotBehindPlayer(i, allyMonkeys.length);
+                        let sepX = 0;
+                        let sepY = 0;
+                        const minSeparation = 28;
+
+                        for (let j = 0; j < allyMonkeys.length; j++) {
+                            if (i === j) continue;
+                            const other = allyMonkeys[j];
+                            const sdx = ally.x - other.x;
+                            const sdy = ally.y - other.y;
+                            const sdist = Math.hypot(sdx, sdy);
+                            if (sdist > 0.001 && sdist < minSeparation) {
+                                const push = (minSeparation - sdist) / minSeparation;
+                                sepX += (sdx / sdist) * push * 120;
+                                sepY += (sdy / sdist) * push * 120;
+                            }
+                        }
+
+                        const dx = slot.x - ally.x;
+                        const dy = slot.y - ally.y;
                         const dist = Math.hypot(dx, dy);
-                        if (dist > 58) {
+                        if (dist > 8) {
+                            const vx = (dx / dist) * ally.speed + sepX;
+                            const vy = (dy / dist) * ally.speed + sepY;
+                            const speedScale = Math.min(1.25, Math.hypot(vx, vy) / Math.max(1, ally.speed));
                             const nextPos = resolveObstacles(
-                                ally.x + (dx / dist) * ally.speed * dt,
-                                ally.y + (dy / dist) * ally.speed * dt,
+                                ally.x + vx * dt,
+                                ally.y + vy * dt,
                                 14
                             );
                             ally.x = nextPos.x;
                             ally.y = nextPos.y;
                             ally.angle = Math.atan2(dy, dx);
                             ally.isMoving = true;
-                            ally.walkCycle += dt * 12;
+                            ally.walkCycle += dt * (11 + speedScale * 2);
+                        } else if (Math.hypot(sepX, sepY) > 4) {
+                            const nextPos = resolveObstacles(
+                                ally.x + sepX * 0.45 * dt,
+                                ally.y + sepY * 0.45 * dt,
+                                14
+                            );
+                            ally.x = nextPos.x;
+                            ally.y = nextPos.y;
+                            ally.isMoving = true;
+                            ally.walkCycle += dt * 8;
                         } else {
                             ally.isMoving = false;
+                            ally.angle = monkey.angle;
                         }
                     }
                 }
