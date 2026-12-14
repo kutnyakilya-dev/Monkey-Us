@@ -636,7 +636,7 @@
                 </button>
                 <button id="upgXpBtn" class="upgrade-option-btn" type="button">
                     <span>⚡ Больше EXP со всего</span>
-                    <span id="upgXpVal" class="upgrade-option-bonus">+8% (0%)</span>
+                    <span id="upgXpVal" class="upgrade-option-bonus">+30% (0%)</span>
                 </button>
             </div>
         </div>
@@ -991,7 +991,8 @@
         }
 
         function getXpGainMultiplier() {
-            return 1 + (playerProgress.upgrades.xpGain || 0) * 0.08;
+            const dayBonus = Math.max(0, getCurrentDayNumber() - 1) * 0.30;
+            return 1 + dayBonus + (playerProgress.upgrades.xpGain || 0) * 0.30;
         }
 
         function getScaledSourceXp(baseAmount) {
@@ -1014,7 +1015,7 @@
             if (upgDamageVal) upgDamageVal.textContent = `+3% (${playerProgress.upgrades.damage * 3}%)`;
             if (upgRegenVal) upgRegenVal.textContent = `+3% (${playerProgress.upgrades.regen * 3}%)`;
             if (upgFoodVal) upgFoodVal.textContent = `+3% (${playerProgress.upgrades.foodCost * 3}%)`;
-            if (upgXpVal) upgXpVal.textContent = `+8% (${(playerProgress.upgrades.xpGain || 0) * 8}%)`;
+            if (upgXpVal) upgXpVal.textContent = `+30% (${(playerProgress.upgrades.xpGain || 0) * 30}%)`;
         }
 
         function grantPlayerXp(baseAmount, sourceLabel = '') {
@@ -1552,24 +1553,24 @@
 
         const JOE_INTRO_LINES = [
             'Я смотрю у нас тут новенький появился, так вот тебе мои правила.',
-            'не есть бананы, не ходить рядом с обезьянами, и самое главное... Тебе нельзя иметь детей.'
+            'не есть бананы и не ходить рядом с обезьянами. Детей можешь заводить сколько угодно.'
         ];
 
         const JOE_SLAVE_LINES = [
             'Ты доказал, что годишься в рабы — тобой легко манипулировать.',
-            'Теперь ты можешь ходить рядом с обезьянами и заводить детей, но не больше двух.',
+            'Теперь ты можешь ходить рядом с обезьянами и заводить сколько угодно детей.',
             'Но ни в коем случае нельзя драться — при нарушении Джо придёт ляскать.'
         ];
 
         const JOE_BROKEN_RULE_SLAVE_LINES = [
             'Ты нарушал правила, но ты такой немощ, что всё равно можешь жить.',
-            'Теперь ты можешь ходить рядом с обезьянами и даже завести себе ребёнка — но не больше двух.',
+            'Теперь ты можешь ходить рядом с обезьянами и заводить сколько угодно детей.',
             'Но ни в коем случае нельзя драться — при нарушении Джо придёт ляскать.'
         ];
 
         const JOE_POPULATION_LINES = [
-            'С 5-го дня запрет на детей снят — заводи сколько хочешь!',
-            'Можешь растить любую стаю, больше я за лишних детей не приду.'
+            'Запрета на детей больше нет — заводи сколько хочешь!',
+            'Можешь растить любую стаю, я больше не накажу за количество детей.'
         ];
 
         const JOE_PUNISH_START_LINES = [
@@ -1893,19 +1894,15 @@
             const dayProgressInCycle = (dayNightElapsed % DAY_NIGHT_CYCLE) / DAY_NIGHT_CYCLE;
             const isNoonOrLater = dayProgressInCycle >= 0.42;
 
+            // Правило запрета на детей полностью снято: лимит всегда бесконечен
+            toiletJoeState.maxChildrenLimit = Infinity;
+            if (toiletJoeState.punishMode === 'overchild' || toiletJoeState.punishMode === 'levy_short') {
+                toiletJoeState.punishMode = 'rules';
+            }
+
             // Начиная с 3-го дня запрет на нахождение рядом с обезьянами снят
             if (currentDay >= 3) {
                 toiletJoeState.allowNearbyMonkeys = true;
-            }
-
-            // Начиная с 5-го дня запрет на количество детей снят — можно иметь сколько угодно детей
-            if (currentDay >= 5) {
-                toiletJoeState.maxChildrenLimit = Infinity;
-                toiletJoeState.ruleViolated = false;
-                toiletJoeState.pendingPunishment = false;
-                if (toiletJoeState.punishMode === 'overchild' || toiletJoeState.punishMode === 'levy_short') {
-                    toiletJoeState.punishMode = 'rules';
-                }
             }
 
             // 1 день в обед приходит туалетный Джо
@@ -1918,12 +1915,12 @@
                 startDayThreeSlaveJoeArrival();
             }
 
-            // 5 день в обед приходит туалетный Джо и снимает ограничение на детей
+            // 5 день в обед приходит туалетный Джо и объявляет о снятии запрета на детей
             if (!toiletJoeState.populationPolicyActive && currentDay >= 5 && isNoonOrLater && !toiletJoeState.active) {
                 startDayFivePopulationJoeArrival();
             }
 
-            // Проверка нарушения правил, когда правила активны
+            // Проверка нарушения правил, когда правила активны (без наказания за количество детей)
             if (toiletJoeState.rulesActive && !toiletJoeState.ruleViolated) {
                 if (!toiletJoeState.allowNearbyMonkeys && currentDay < 3) {
                     const nearWildMonkey = wildMonkeys.some(
@@ -1935,13 +1932,6 @@
                     if (nearWildMonkey || nearAllyMonkey) {
                         triggerJoeRuleViolation('Правило нарушено: рядом с обезьянами!');
                     }
-                }
-
-                if (!toiletJoeState.ruleViolated && currentDay < 5 && allyMonkeys.length > toiletJoeState.maxChildrenLimit) {
-                    toiletJoeState.ruleViolated = true;
-                    toiletJoeState.pendingPunishment = true;
-                    toiletJoeState.punishMode = 'overchild';
-                    spawnFloatingText(monkey.x, monkey.y - 32, 'Больше 2 детей! Лишних заберут и отляскают!', '#ff5252', 15);
                 }
             }
 
@@ -2060,7 +2050,7 @@
                         toiletJoeState.rulesActive = true;
                         toiletJoeState.slaveRulesActive = true;
                         toiletJoeState.allowNearbyMonkeys = true;
-                        toiletJoeState.maxChildrenLimit = currentDay >= 5 ? Infinity : 2;
+                        toiletJoeState.maxChildrenLimit = Infinity;
                         toiletJoeState.noFightingAllowed = true;
                         toiletJoeState.ruleViolated = false;
                         toiletJoeState.pendingPunishment = false;
@@ -2080,11 +2070,7 @@
                     toiletJoeState.dialogIndex += 1;
                     if (toiletJoeState.dialogIndex >= JOE_POPULATION_LINES.length) {
                         toiletJoeState.maxChildrenLimit = Infinity;
-                        toiletJoeState.ruleViolated = false;
-                        toiletJoeState.pendingPunishment = false;
-                        if (toiletJoeState.punishMode === 'overchild') {
-                            toiletJoeState.punishMode = 'rules';
-                        }
+                        toiletJoeState.lastCollectedDay = Math.max(toiletJoeState.lastCollectedDay, currentDay);
                         makeJoeGroupLeave('leaving');
                     }
                 }
@@ -2220,15 +2206,6 @@
                 toiletJoeState.dialogTimer += dt;
                 if (toiletJoeState.dialogTimer >= toiletJoeState.dialogDuration) {
                     toiletJoeState.dialogTimer = 0;
-                    if (toiletJoeState.punishMode === 'overchild' && getCurrentDayNumber() < 5) {
-                        const removedCount = Math.max(0, allyMonkeys.length - 2);
-                        while (allyMonkeys.length > 2) {
-                            allyMonkeys.pop();
-                        }
-                        if (removedCount > 0) {
-                            spawnFloatingText(monkey.x, monkey.y - 34, `Джо забрал ${removedCount} лишних!`, '#ffe082', 15);
-                        }
-                    }
                     makeJoeGroupLeave('punish_leaving');
                 }
             } else if (toiletJoeState.phase === 'punish_leaving') {
@@ -2321,13 +2298,7 @@
                 } else if (toiletJoeState.phase === 'pop_dialog') {
                     activeLine = JOE_POPULATION_LINES[toiletJoeState.dialogIndex] || '';
                 } else if (toiletJoeState.phase === 'punish_beating' && toiletJoeState.dialogIndex < JOE_PUNISH_START_LINES.length) {
-                    if (toiletJoeState.punishMode === 'overchild') {
-                        activeLine = JOE_OVERCHILD_START_LINES[0];
-                    } else if (toiletJoeState.punishMode === 'levy_short') {
-                        activeLine = JOE_LEVY_FAIL_LINES[0];
-                    } else {
-                        activeLine = JOE_PUNISH_START_LINES[toiletJoeState.dialogIndex] || '';
-                    }
+                    activeLine = JOE_PUNISH_START_LINES[toiletJoeState.dialogIndex] || '';
                 } else if (toiletJoeState.phase === 'punish_dialog_end') {
                     activeLine = toiletJoeState.slaveRulesActive
                         ? JOE_SLAVE_END_LINES[0]
@@ -3117,16 +3088,6 @@
             }
         }
 
-        function checkPlayerHundredFoodPoop() {
-            if (!monkey || monkey.hp <= 0) return;
-            if (Math.ceil(foodState.value) >= 100 && !playerHit100PoopTriggered) {
-                playerHit100PoopTriggered = true;
-                spawnPoopAt(monkey, true);
-            } else if (foodState.value < 95) {
-                playerHit100PoopTriggered = false;
-            }
-        }
-
         function findNearestFoodForMonkey(m) {
             if (isNightTime()) return null;
             let best = null;
@@ -3335,23 +3296,6 @@
             }
 
             if (action.type === 'poop') {
-                spawnFloatingText(monkey.x, monkey.y - 14, `+${action.gain} 🍗 (💩)`, '#d7ccc8');
-            } else {
-                spawnFloatingText(monkey.x, monkey.y - 14, `+${action.gain} 🍗`, '#aed581');
-            }
-
-            if (action.type === 'banana') {
-                respawnBananaOffscreen(action.target);
-                grantPlayerXp(6, 'банан');
-                triggerJoeRuleViolation('Правило нарушено: нельзя есть бананы!');
-            } else if (action.type === 'bug') {
-                respawnBugOffscreen(action.target);
-                grantPlayerXp(6, 'жук');
-            } else if (action.type === 'berry') {
-                action.target.berries = Math.max(0, action.target.berries - 1);
-                respawnSingleBerryOffscreen();
-                grantPlayerXp(2, 'ягода');
-            } else if (action.type === 'poop') {
                 const idx = poopPiles.indexOf(action.target);
                 if (idx !== -1) {
                     poopPiles.splice(idx, 1);
@@ -3361,6 +3305,16 @@
 
             checkPlayerHundredFoodPoop();
             updateFoodSourcesAndProximity(0);
+        }
+
+        function checkPlayerHundredFoodPoop() {
+            if (!monkey || monkey.hp <= 0) return;
+            if (foodState.value >= 100 && !playerHit100PoopTriggered) {
+                playerHit100PoopTriggered = true;
+                spawnPoopAt(monkey, true);
+            } else if (foodState.value < 99) {
+                playerHit100PoopTriggered = false;
+            }
         }
 
         eatActionBtn.addEventListener('click', consumeNearestFood);
@@ -3449,13 +3403,6 @@
                 };
                 allyMonkeys.push(baby);
                 pendingBabyMonkey = baby;
-
-                if (getCurrentDayNumber() < 5 && allyMonkeys.length > 2) {
-                    toiletJoeState.ruleViolated = true;
-                    toiletJoeState.pendingPunishment = true;
-                    toiletJoeState.punishMode = 'overchild';
-                    spawnFloatingText(monkey.x, monkey.y - 34, '3-й ребёнок! Джо заберёт и отляскает!', '#ff5252', 15);
-                }
 
                 babyNameInput.value = '';
                 nameModal.classList.add('open');
