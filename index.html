@@ -303,6 +303,126 @@
             background: rgba(55, 90, 40, 0.92);
         }
 
+        /* Вертикальная шкала опыта под кнопкой центрирования камеры */
+        .xp-hud {
+            width: 42px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 5px;
+            background: rgba(20, 35, 16, 0.86);
+            border: 1px solid rgba(255, 255, 255, 0.24);
+            border-radius: 12px;
+            padding: 7px 4px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+            pointer-events: none;
+        }
+
+        .xp-level-label {
+            color: #81d4fa;
+            font-size: 10px;
+            font-weight: 900;
+            letter-spacing: 0.2px;
+            text-align: center;
+            line-height: 1;
+        }
+
+        .xp-bar-track {
+            width: 12px;
+            height: 92px;
+            border-radius: 8px;
+            background: rgba(8, 16, 12, 0.85);
+            border: 1px solid rgba(129, 212, 250, 0.45);
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            justify-content: flex-end;
+        }
+
+        .xp-bar-fill {
+            width: 100%;
+            height: 0%;
+            background: linear-gradient(180deg, #4fc3f7, #0288d1);
+            box-shadow: 0 0 8px rgba(79, 195, 247, 0.65);
+            transition: height 0.2s ease-out;
+        }
+
+        /* Окно выбора улучшения при повышении уровня */
+        .upgrade-modal {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.72);
+            backdrop-filter: blur(4px);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 55;
+            padding: 18px;
+        }
+
+        .upgrade-modal.open {
+            display: flex;
+        }
+
+        .upgrade-modal-card {
+            background: #1a2b15;
+            border: 2px solid #4fc3f7;
+            border-radius: 20px;
+            padding: 20px 18px;
+            width: 100%;
+            max-width: 340px;
+            text-align: center;
+            color: #fff;
+            box-shadow: 0 14px 36px rgba(0, 0, 0, 0.68);
+        }
+
+        .upgrade-modal-card h3 {
+            font-size: 19px;
+            margin-bottom: 6px;
+            color: #81d4fa;
+        }
+
+        .upgrade-modal-card p {
+            font-size: 13px;
+            color: #c5e1a5;
+            margin-bottom: 14px;
+        }
+
+        .upgrade-options {
+            display: flex;
+            flex-direction: column;
+            gap: 9px;
+        }
+
+        .upgrade-option-btn {
+            width: 100%;
+            padding: 11px 12px;
+            border-radius: 13px;
+            border: 1px solid rgba(129, 212, 250, 0.45);
+            background: linear-gradient(135deg, rgba(38, 66, 30, 0.95), rgba(24, 44, 20, 0.95));
+            color: #fff;
+            font-size: 14px;
+            font-weight: 700;
+            text-align: left;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            cursor: pointer;
+            touch-action: manipulation;
+        }
+
+        .upgrade-option-btn:active {
+            transform: scale(0.97);
+            border-color: #81d4fa;
+        }
+
+        .upgrade-option-bonus {
+            color: #81d4fa;
+            font-weight: 900;
+            white-space: nowrap;
+        }
+
         /* Счётчик дней в верхней части экрана */
         .day-hud {
             position: fixed;
@@ -444,6 +564,12 @@
         <button id="zoomInBtn" class="mob-tool-btn" type="button" aria-label="Приблизить">+</button>
         <button id="zoomOutBtn" class="mob-tool-btn" type="button" aria-label="Отдалить">−</button>
         <button id="centerCamBtn" class="mob-tool-btn" type="button" aria-label="К игроку">🎯</button>
+        <div id="xpHud" class="xp-hud" aria-label="Шкала опыта">
+            <div class="xp-bar-track">
+                <div id="xpBarFill" class="xp-bar-fill"></div>
+            </div>
+            <span id="xpLevelText" class="xp-level-label">LV 1</span>
+        </div>
     </div>
 
     <!-- Индикатор текущего дня -->
@@ -486,6 +612,32 @@
         </div>
     </div>
 
+    <!-- Модальное окно улучшения характеристик при заполнении шкалы EXP -->
+    <div id="upgradeModal" class="upgrade-modal">
+        <div class="upgrade-modal-card">
+            <h3>⭐ Новый уровень!</h3>
+            <p>Выберите характеристику для улучшения на +3%:</p>
+            <div class="upgrade-options">
+                <button id="upgHpBtn" class="upgrade-option-btn" type="button">
+                    <span>❤️ Макс. здоровье</span>
+                    <span id="upgHpVal" class="upgrade-option-bonus">+3% (0%)</span>
+                </button>
+                <button id="upgDamageBtn" class="upgrade-option-btn" type="button">
+                    <span>👊 Урон в бою</span>
+                    <span id="upgDamageVal" class="upgrade-option-bonus">+3% (0%)</span>
+                </button>
+                <button id="upgRegenBtn" class="upgrade-option-btn" type="button">
+                    <span>💚 Скорость восст. HP</span>
+                    <span id="upgRegenVal" class="upgrade-option-bonus">+3% (0%)</span>
+                </button>
+                <button id="upgFoodBtn" class="upgrade-option-btn" type="button">
+                    <span>🍗 Меньше трат еды</span>
+                    <span id="upgFoodVal" class="upgrade-option-bonus">+3% (0%)</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
     <!-- Виртуальный джойстик -->
     <div id="joystickZone" class="joystick-zone">
         <div id="joystickKnob" class="joystick-knob"></div>
@@ -524,6 +676,17 @@
         const nameModal = document.getElementById('nameModal');
         const babyNameInput = document.getElementById('babyNameInput');
         const saveBabyNameBtn = document.getElementById('saveBabyNameBtn');
+        const xpLevelText = document.getElementById('xpLevelText');
+        const xpBarFill = document.getElementById('xpBarFill');
+        const upgradeModal = document.getElementById('upgradeModal');
+        const upgHpBtn = document.getElementById('upgHpBtn');
+        const upgDamageBtn = document.getElementById('upgDamageBtn');
+        const upgRegenBtn = document.getElementById('upgRegenBtn');
+        const upgFoodBtn = document.getElementById('upgFoodBtn');
+        const upgHpVal = document.getElementById('upgHpVal');
+        const upgDamageVal = document.getElementById('upgDamageVal');
+        const upgRegenVal = document.getElementById('upgRegenVal');
+        const upgFoodVal = document.getElementById('upgFoodVal');
         const lowHpOverlay = document.getElementById('lowHpOverlay');
         const panicThoughtsLayer = document.getElementById('panicThoughtsLayer');
         const dayNightOverlay = document.getElementById('dayNightOverlay');
@@ -786,6 +949,128 @@
         const TARGET_WILD_MONKEYS = 9;
         let wildRespawnTimer = 0;
 
+        const BASE_PLAYER_MAX_HP = 19;
+        const BASE_PLAYER_DAMAGE = 2;
+
+        const playerProgress = {
+            level: 1,
+            xp: 0,
+            xpToNext: 100,
+            pendingUpgrades: 0,
+            upgrades: {
+                hp: 0,
+                damage: 0,
+                regen: 0,
+                foodCost: 0
+            }
+        };
+
+        function getPlayerMaxHp() {
+            const mult = 1 + playerProgress.upgrades.hp * 0.03;
+            return Math.max(1, Math.round(BASE_PLAYER_MAX_HP * mult * 10) / 10);
+        }
+
+        function getPlayerDamage() {
+            const mult = 1 + playerProgress.upgrades.damage * 0.03;
+            return Math.round(BASE_PLAYER_DAMAGE * mult * 100) / 100;
+        }
+
+        function getRegenIntervalSeconds() {
+            const mult = 1 + playerProgress.upgrades.regen * 0.03;
+            return 1.5 / mult;
+        }
+
+        function getFoodCostMultiplier() {
+            return Math.max(0.2, Math.pow(0.97, playerProgress.upgrades.foodCost));
+        }
+
+        function updateXpHud() {
+            if (xpLevelText) {
+                xpLevelText.textContent = `LV ${playerProgress.level}`;
+            }
+            if (xpBarFill) {
+                const pct = Math.max(0, Math.min(100, (playerProgress.xp / Math.max(1, playerProgress.xpToNext)) * 100));
+                xpBarFill.style.height = `${pct.toFixed(1)}%`;
+            }
+        }
+
+        function refreshUpgradeModalLabels() {
+            if (upgHpVal) upgHpVal.textContent = `+3% (${playerProgress.upgrades.hp * 3}%)`;
+            if (upgDamageVal) upgDamageVal.textContent = `+3% (${playerProgress.upgrades.damage * 3}%)`;
+            if (upgRegenVal) upgRegenVal.textContent = `+3% (${playerProgress.upgrades.regen * 3}%)`;
+            if (upgFoodVal) upgFoodVal.textContent = `+3% (${playerProgress.upgrades.foodCost * 3}%)`;
+        }
+
+        function openUpgradeModalIfNeeded() {
+            if (!upgradeModal) return;
+            if (playerProgress.pendingUpgrades > 0) {
+                refreshUpgradeModalLabels();
+                upgradeModal.classList.add('open');
+            } else {
+                upgradeModal.classList.remove('open');
+            }
+        }
+
+        function grantPlayerXp(amount, sourceLabel = '') {
+            if (!monkey || monkey.hp <= 0 || amount <= 0) return;
+            playerProgress.xp += amount;
+            spawnFloatingText(
+                monkey.x,
+                monkey.y - 38,
+                `+${amount} EXP${sourceLabel ? ` (${sourceLabel})` : ''}`,
+                '#81d4fa',
+                14
+            );
+
+            while (playerProgress.xp >= playerProgress.xpToNext) {
+                playerProgress.xp -= playerProgress.xpToNext;
+                playerProgress.level += 1;
+                playerProgress.xpToNext = Math.round(100 * Math.pow(1.05, playerProgress.level - 1) * 100) / 100;
+                playerProgress.pendingUpgrades += 1;
+                spawnFloatingText(monkey.x, monkey.y - 52, `⭐ Уровень ${playerProgress.level}!`, '#4fc3f7', 17);
+            }
+
+            updateXpHud();
+            openUpgradeModalIfNeeded();
+        }
+
+        function applyStatUpgrade(statKey) {
+            if (playerProgress.pendingUpgrades <= 0) {
+                if (upgradeModal) upgradeModal.classList.remove('open');
+                return;
+            }
+
+            const prevMaxHp = getPlayerMaxHp();
+            playerProgress.upgrades[statKey] = (playerProgress.upgrades[statKey] || 0) + 1;
+            playerProgress.pendingUpgrades = Math.max(0, playerProgress.pendingUpgrades - 1);
+
+            if (statKey === 'hp' && monkey) {
+                const newMaxHp = getPlayerMaxHp();
+                const hpGain = Math.max(0.5, newMaxHp - prevMaxHp);
+                monkey.maxHp = newMaxHp;
+                monkey.hp = Math.min(monkey.maxHp, Math.round((monkey.hp + hpGain) * 10) / 10);
+            }
+
+            if (monkey) {
+                const names = {
+                    hp: 'Макс. HP +3%',
+                    damage: 'Урон +3%',
+                    regen: 'Восст. HP +3%',
+                    foodCost: 'Экономия еды +3%'
+                };
+                spawnFloatingText(monkey.x, monkey.y - 34, `✨ ${names[statKey] || '+3%'}`, '#81d4fa', 16);
+            }
+
+            updateXpHud();
+            openUpgradeModalIfNeeded();
+            saveGameToLocalStorage();
+        }
+
+        if (upgHpBtn) upgHpBtn.addEventListener('click', () => applyStatUpgrade('hp'));
+        if (upgDamageBtn) upgDamageBtn.addEventListener('click', () => applyStatUpgrade('damage'));
+        if (upgRegenBtn) upgRegenBtn.addEventListener('click', () => applyStatUpgrade('regen'));
+        if (upgFoodBtn) upgFoodBtn.addEventListener('click', () => applyStatUpgrade('foodCost'));
+
         const SAVE_STORAGE_KEY = 'mobile_monkey_world_save_v1';
         let saveThrottleTimer = 0;
         let isRestoringSave = false;
@@ -822,6 +1107,13 @@
                     failedSelfBite: foodState.failedSelfBite,
                     starvingActive: foodState.starvingActive,
                     starveProgress: foodState.starveProgress
+                },
+                playerProgress: {
+                    level: playerProgress.level,
+                    xp: playerProgress.xp,
+                    xpToNext: playerProgress.xpToNext,
+                    pendingUpgrades: playerProgress.pendingUpgrades,
+                    upgrades: { ...playerProgress.upgrades }
                 },
                 playerHit100PoopTriggered,
                 bushesBerries: bushes.map(b => b.berries),
@@ -940,6 +1232,20 @@
                     dayNightElapsed = Math.max(0, data.dayNightElapsed);
                 }
 
+                if (data.playerProgress) {
+                    playerProgress.level = Math.max(1, Number(data.playerProgress.level) || 1);
+                    playerProgress.xp = Math.max(0, Number(data.playerProgress.xp) || 0);
+                    playerProgress.xpToNext = Math.max(20, Number(data.playerProgress.xpToNext) || 100);
+                    playerProgress.pendingUpgrades = Math.max(0, Number(data.playerProgress.pendingUpgrades) || 0);
+                    if (data.playerProgress.upgrades) {
+                        playerProgress.upgrades.hp = Math.max(0, Number(data.playerProgress.upgrades.hp) || 0);
+                        playerProgress.upgrades.damage = Math.max(0, Number(data.playerProgress.upgrades.damage) || 0);
+                        playerProgress.upgrades.regen = Math.max(0, Number(data.playerProgress.upgrades.regen) || 0);
+                        playerProgress.upgrades.foodCost = Math.max(0, Number(data.playerProgress.upgrades.foodCost) || 0);
+                    }
+                }
+
+                const restoredMaxHp = getPlayerMaxHp();
                 monkey = {
                     x: Math.max(40, Math.min(WORLD_WIDTH - 40, Number(data.player.x) || WORLD_WIDTH / 2)),
                     y: Math.max(40, Math.min(WORLD_HEIGHT - 40, Number(data.player.y) || WORLD_HEIGHT / 2)),
@@ -947,13 +1253,15 @@
                     speed: 225,
                     walkCycle: 0,
                     isMoving: false,
-                    hp: Math.max(1, Math.min(data.player.maxHp || 19, Number(data.player.hp) || 19)),
-                    maxHp: Number(data.player.maxHp) || 19,
+                    hp: Math.max(1, Math.min(restoredMaxHp, Number(data.player.hp) || restoredMaxHp)),
+                    maxHp: restoredMaxHp,
                     attackTimer: 0,
                     attackCooldown: 0,
                     hurtTimer: 0,
                     scale: Number(data.player.scale) || 1
                 };
+                updateXpHud();
+                openUpgradeModalIfNeeded();
 
                 if (data.camera) {
                     camera.x = typeof data.camera.x === 'number' ? data.camera.x : monkey.x;
@@ -1170,6 +1478,12 @@
             'Но ни в коем случае нельзя драться — при нарушении Джо придёт ляскать.'
         ];
 
+        const JOE_BROKEN_RULE_SLAVE_LINES = [
+            'Ты нарушал правила, но ты такой немощ, что всё равно можешь жить.',
+            'Теперь ты можешь ходить рядом с обезьянами и даже завести себе ребёнка — но не больше двух.',
+            'Но ни в коем случае нельзя драться — при нарушении Джо придёт ляскать.'
+        ];
+
         const JOE_POPULATION_LINES = [
             'У нас проблемы с населением, нужно больше детей.',
             'Каждый день я буду приходить и забирать у тебя 2 дитя. Не справишься — будем ляскать.',
@@ -1208,10 +1522,11 @@
         ];
 
         function isNightTime() {
+            const cycleTime = dayNightElapsed % DAY_NIGHT_CYCLE;
             const morningEnd = MORNING_DURATION;
             const dayEnd = morningEnd + DAY_DURATION;
             const sunsetEnd = dayEnd + SUNSET_DURATION;
-            return dayNightElapsed >= sunsetEnd;
+            return cycleTime >= sunsetEnd;
         }
 
         function getCurrentDayNumber() {
@@ -1682,16 +1997,22 @@
                 }
                 for (const esc of toiletJoeState.escorts) esc.isMoving = false;
 
+                const activeSlaveLines = toiletJoeState.ruleViolated
+                    ? JOE_BROKEN_RULE_SLAVE_LINES
+                    : JOE_SLAVE_LINES;
+
                 toiletJoeState.dialogTimer += dt;
                 if (toiletJoeState.dialogTimer >= toiletJoeState.dialogDuration) {
                     toiletJoeState.dialogTimer = 0;
                     toiletJoeState.dialogIndex += 1;
-                    if (toiletJoeState.dialogIndex >= JOE_SLAVE_LINES.length) {
+                    if (toiletJoeState.dialogIndex >= activeSlaveLines.length) {
                         toiletJoeState.rulesActive = true;
                         toiletJoeState.slaveRulesActive = true;
                         toiletJoeState.allowNearbyMonkeys = true;
                         toiletJoeState.maxChildrenLimit = 2;
                         toiletJoeState.noFightingAllowed = true;
+                        toiletJoeState.ruleViolated = false;
+                        toiletJoeState.pendingPunishment = false;
                         makeJoeGroupLeave('leaving');
                     }
                 }
@@ -1935,7 +2256,10 @@
                 } else if (toiletJoeState.phase === 'dialog_intro') {
                     activeLine = JOE_INTRO_LINES[toiletJoeState.dialogIndex] || '';
                 } else if (toiletJoeState.phase === 'slave_dialog') {
-                    activeLine = JOE_SLAVE_LINES[toiletJoeState.dialogIndex] || '';
+                    const activeSlaveLines = toiletJoeState.ruleViolated
+                        ? JOE_BROKEN_RULE_SLAVE_LINES
+                        : JOE_SLAVE_LINES;
+                    activeLine = activeSlaveLines[toiletJoeState.dialogIndex] || '';
                 } else if (toiletJoeState.phase === 'pop_dialog') {
                     activeLine = JOE_POPULATION_LINES[toiletJoeState.dialogIndex] || '';
                 } else if (toiletJoeState.phase === 'punish_beating' && toiletJoeState.dialogIndex < JOE_PUNISH_START_LINES.length) {
@@ -2162,7 +2486,8 @@
 
         function updateDayNightCycle(dt) {
             if (!dayNightOverlay) return;
-            dayNightElapsed = (dayNightElapsed + dt) % DAY_NIGHT_CYCLE;
+            dayNightElapsed += dt;
+            const cycleTime = dayNightElapsed % DAY_NIGHT_CYCLE;
             updateAtmosphericMotes(dt);
             updateDayHud();
 
@@ -2179,8 +2504,8 @@
             let intensity = 0;
             let progress = 0;
 
-            if (dayNightElapsed < morningEnd) {
-                const t = dayNightElapsed / MORNING_DURATION;
+            if (cycleTime < morningEnd) {
+                const t = cycleTime / MORNING_DURATION;
                 const bell = Math.sin(t * Math.PI);
                 const smooth = t * t * (3 - 2 * t);
 
@@ -2200,10 +2525,10 @@
                 mode = 'morning';
                 intensity = Math.pow(Math.max(0, bell), 0.72);
                 progress = t;
-            } else if (dayNightElapsed < dayEnd) {
+            } else if (cycleTime < dayEnd) {
                 mode = 'none';
-            } else if (dayNightElapsed < sunsetEnd) {
-                const t = (dayNightElapsed - dayEnd) / SUNSET_DURATION;
+            } else if (cycleTime < sunsetEnd) {
+                const t = (cycleTime - dayEnd) / SUNSET_DURATION;
                 const bell = Math.sin(t * Math.PI);
                 const smooth = t * t * (3 - 2 * t);
 
@@ -2946,17 +3271,21 @@
 
             if (action.type === 'banana') {
                 respawnBananaOffscreen(action.target);
+                grantPlayerXp(6, 'банан');
                 triggerJoeRuleViolation('Правило нарушено: нельзя есть бананы!');
             } else if (action.type === 'bug') {
                 respawnBugOffscreen(action.target);
+                grantPlayerXp(6, 'жук');
             } else if (action.type === 'berry') {
                 action.target.berries = Math.max(0, action.target.berries - 1);
                 respawnSingleBerryOffscreen();
+                grantPlayerXp(2, 'ягода');
             } else if (action.type === 'poop') {
                 const idx = poopPiles.indexOf(action.target);
                 if (idx !== -1) {
                     poopPiles.splice(idx, 1);
                 }
+                grantPlayerXp(2, 'какашка');
             }
 
             checkPlayerHundredFoodPoop();
@@ -2986,7 +3315,7 @@
                     break;
                 }
             }
-
+            const maxHpWithUpgrades = getPlayerMaxHp();
             monkey = {
                 x: spawnX,
                 y: spawnY,
@@ -2994,8 +3323,8 @@
                 speed: 225,
                 walkCycle: 0,
                 isMoving: false,
-                hp: 19,
-                maxHp: 19,
+                hp: maxHpWithUpgrades,
+                maxHp: maxHpWithUpgrades,
                 attackTimer: 0,
                 attackCooldown: 0,
                 hurtTimer: 0,
@@ -3093,15 +3422,17 @@
             }
 
             const hitRange = 64;
+            const playerDmg = getPlayerDamage();
+            const dmgText = `-${Number.isInteger(playerDmg) ? playerDmg : playerDmg.toFixed(2)}`;
 
             if (toiletJoeState.active) {
                 if (toiletJoeState.joe && Math.hypot(toiletJoeState.joe.x - monkey.x, toiletJoeState.joe.y - monkey.y) <= hitRange + 14) {
-                    damageJoeEntity(toiletJoeState.joe, 2);
+                    damageJoeEntity(toiletJoeState.joe, playerDmg);
                 }
                 for (let eIdx = toiletJoeState.escorts.length - 1; eIdx >= 0; eIdx--) {
                     const esc = toiletJoeState.escorts[eIdx];
                     if (Math.hypot(esc.x - monkey.x, esc.y - monkey.y) <= hitRange + 8) {
-                        damageJoeEntity(esc, 2);
+                        damageJoeEntity(esc, playerDmg);
                     }
                 }
             }
@@ -3110,17 +3441,18 @@
                 const wm = wildMonkeys[i];
                 const dist = Math.hypot(wm.x - monkey.x, wm.y - monkey.y);
                 if (dist <= hitRange) {
-                    wm.hp -= 2;
+                    wm.hp -= playerDmg;
                     wm.hurtTimer = 0.22;
                     wm.aggro = true;
                     wm.targetAlly = null;
                     wm.nightAwakeChase = isNightTime();
                     wm.friendlyLocked = false;
-                    spawnFloatingText(wm.x, wm.y - 26, '-2', '#ff5252', 17);
+                    spawnFloatingText(wm.x, wm.y - 26, dmgText, '#ff5252', 17);
 
                     if (wm.hp <= 0) {
                         spawnFloatingText(wm.x, wm.y - 16, '💀', '#ffffff', 28);
                         wildMonkeys.splice(i, 1);
+                        grantPlayerXp(10, 'макака');
                     }
                 }
             }
@@ -3653,6 +3985,7 @@
                             if (targetEnemy.hp <= 0 && idx !== -1) {
                                 spawnFloatingText(targetEnemy.x, targetEnemy.y - 16, '💀', '#ffffff', 26);
                                 wildMonkeys.splice(idx, 1);
+                                grantPlayerXp(10, 'макака');
                             }
                         }
                     }
@@ -3759,26 +4092,30 @@
             if (!monkey || monkey.hp <= 0) return;
 
             foodState.timeSinceLastDamage += dt;
+            const foodCostMult = getFoodCostMultiplier();
+            const passiveFoodStep = 1 * foodCostMult;
+            const regenFoodCost = 5 * foodCostMult;
+            const regenInterval = getRegenIntervalSeconds();
 
             if (foodState.value > 0) {
                 foodState.hungerTimer += dt;
                 if (foodState.hungerTimer >= 2.0) {
                     const steps = Math.floor(foodState.hungerTimer / 2.0);
                     foodState.hungerTimer -= steps * 2.0;
-                    foodState.value = Math.max(0, foodState.value - steps);
+                    foodState.value = Math.max(0, foodState.value - steps * passiveFoodStep);
                 }
             }
 
             if (
                 monkey.hp < monkey.maxHp &&
                 foodState.timeSinceLastDamage >= 7.0 &&
-                foodState.value >= 5
+                foodState.value >= regenFoodCost
             ) {
                 foodState.regenTimer += dt;
-                if (foodState.regenTimer >= 1.5) {
-                    foodState.regenTimer -= 1.5;
-                    monkey.hp = Math.min(monkey.maxHp, monkey.hp + 1);
-                    foodState.value = Math.max(0, foodState.value - 5);
+                if (foodState.regenTimer >= regenInterval) {
+                    foodState.regenTimer -= regenInterval;
+                    monkey.hp = Math.min(monkey.maxHp, Math.round((monkey.hp + 1) * 10) / 10);
+                    foodState.value = Math.max(0, foodState.value - regenFoodCost);
                     spawnFloatingText(monkey.x, monkey.y - 26, '+1 ❤️', '#69f0ae', 15);
                 }
             } else {
@@ -4955,7 +5292,10 @@
             camera.y = Math.max(0, Math.min(WORLD_HEIGHT, ry * WORLD_HEIGHT));
         });
 
-        window.onload = function () {
+        let gameInitialized = false;
+        function initGame() {
+            if (gameInitialized) return;
+            gameInitialized = true;
             resizeCanvas();
             generateWorld();
             initAtmosphericMotes();
@@ -4964,10 +5304,18 @@
                 spawnMonkey();
                 spawnWildMonkeys();
             }
+            updateXpHud();
             updateDayHud();
             startForestSound();
             requestAnimationFrame(gameLoop);
-        };
+        }
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', initGame);
+        } else {
+            initGame();
+        }
+        window.addEventListener('load', initGame);
     </script>
 </body>
 </html>
